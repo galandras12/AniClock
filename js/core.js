@@ -2,6 +2,10 @@
 (function () {
   'use strict';
 
+  // Régebbi okostévé-böngészőkben nincs roundRect: sima téglalappal helyettesítjük
+  const proto = window.CanvasRenderingContext2D.prototype;
+  if (!proto.roundRect) proto.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
+
   const animations = new Map();
   const STORE = 'aniclock.animation';
 
