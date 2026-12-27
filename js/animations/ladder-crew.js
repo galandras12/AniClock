@@ -2,43 +2,27 @@
 (function () {
   'use strict';
 
-  const DIGITS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
-  // Szegmens középpontja L egységben a számjegy bal felső sarkától: [x, y, függőleges]
-  const SEG = {
-    a: [0.62, 0.12, 0], b: [1.12, 0.62, 1], c: [1.12, 1.62, 1], d: [0.62, 2.12, 0],
-    e: [0.12, 1.62, 1], f: [0.12, 0.62, 1], g: [0.62, 1.12, 0]
-  };
+  const { DIGITS, SEG, DIGIT_X, COLON, lerp, clamp, ease, layout, header, minuteKeeper } = AniClock.digits;
+
   // Vízszintes darabnál a létra kicsit oldalra kerül, hogy a szerelők ne takarják egymást
   const SHIFT = { a: -0.22, g: 0.22, d: 0 };
-  const DIGIT_X = [0, 1.54, 4.08, 5.62];
-  const TOTAL_W = 6.86;
   const COLORS = ['#f6f1e1', '#f6f1e1', '#ffd257', '#ffd257'];
   const CREW = [
     ['#ffc928', '#2f6fd6'], ['#ff6b4a', '#35506b'], ['#5fd07a', '#7a4fb5'],
     ['#ffffff', '#d9772b'], ['#ff8fc7', '#2b8c86'], ['#7fd8ff', '#8a5a3b']
   ];
 
-  const lerp = (a, b, p) => a + (b - a) * p;
-  const ease = p => p * p * (3 - 2 * p);
-  const clamp = p => Math.max(0, Math.min(1, p));
-  const pad = n => String(n).padStart(2, '0');
-  const timeString = d => pad(d.getHours()) + pad(d.getMinutes());
-
   function create() {
-    let W = 0, H = 0, L = 1, h = 1, t = 1, left = 0, top = 0, floorY = 0;
+    let box, W = 0, H = 0, L = 1, h = 1, t = 1, left = 0, top = 0, floorY = 0;
     let background = null;
-    let shown = null;      // a nagy számlapon lévő idő ("HHMM")
     let segments = null;   // 4 db Set: mely szegmensek látszanak
-    let scene = null;      // futó átrendezés
+    const keeper = minuteKeeper(createScene);
 
     function resize(width, height, ctx) {
-      W = width; H = height;
-      L = Math.max(10, Math.min(W * 0.93 / TOTAL_W, H * 0.55 / 2.24));
+      box = layout(width, height);
+      ({ W, H, L, left, top, floorY } = box);
       t = 0.24 * L;
       h = 0.62 * L;
-      left = (W - TOTAL_W * L) / 2;
-      top = H * 0.48 - 1.12 * L;
-      floorY = Math.min(H - 6, top + 2.24 * L + 0.75 * L);
       background = paintBackground(ctx.getTransform().a);
     }
 
@@ -77,11 +61,6 @@
       return c;
     }
 
-    function setTime(str) {
-      shown = str;
-      segments = [...str].map(c => new Set(DIGITS[+c]));
-    }
-
     // A szegmens helye a képernyőn
     function slot(job) {
       const [x, y, vertical] = SEG[job.seg];
@@ -113,8 +92,8 @@
       return jobs;
     }
 
-    function startScene(to, nowMs) {
-      const jobs = plan(shown, to);
+    function createScene(from, to) {
+      const jobs = plan(from, to);
       const speed = Math.max(2.2 * L, W / 6.5); // px/s: nagy kijelzőn is legfeljebb ~7 s az átkelés
       const gap = Math.min(0.7, 7 / Math.max(1, jobs.length));
       jobs.forEach((job, i) => {
@@ -123,8 +102,8 @@
         job.steps = script(job, speed);
         job.duration = job.steps.reduce((s, x) => s + x.dur, 0);
       });
-      scene = {
-        to, jobs, start: nowMs,
+      return {
+        jobs,
         duration: Math.max(0, ...jobs.map(j => j.delay + j.duration))
       };
     }
@@ -314,43 +293,16 @@
       ctx.restore();
     }
 
-    function header(ctx, now) {
-      if (top < 45) return; // nagyon alacsony kijelzőn nincs rá hely
-      const size = Math.max(13, Math.min(L * 0.34, top * 0.28));
-      const y = top * 0.52;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff';
-      ctx.font = `700 ${size}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
-      ctx.fillText(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`, W / 2, y);
-      ctx.fillStyle = 'rgba(255,255,255,.65)';
-      ctx.font = `${size * 0.55}px system-ui, sans-serif`;
-      ctx.fillText(now.toLocaleDateString('hu-HU', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }), W / 2, y + size * 0.9);
-    }
-
     function frame(ctx, now) {
-      const ms = now.getTime();
-      const actual = timeString(now);
-      if (shown === null) setTime(actual);
-
-      if (scene && (ms - scene.start) / 1000 >= scene.duration) {
-        setTime(scene.to);
-        scene = null;
-      }
-      if (!scene && actual !== shown) {
-        // Ha a lap sokáig a háttérben volt, nem animálunk régi időről
-        if (isPreviousMinute(shown, now)) startScene(actual, ms);
-        else setTime(actual);
-      }
+      const { shown, scene, time } = keeper.tick(now);
 
       ctx.drawImage(background, 0, 0, W, H);
-      header(ctx, now);
+      header(ctx, box, now, '#fff', 'rgba(255,255,255,.65)');
 
       // A látható darabokat a jelenet aktuális állása adja
-      const time = scene ? (ms - scene.start) / 1000 : 0;
+      segments = [...shown].map(c => new Set(DIGITS[+c]));
       const men = [];
       if (scene) {
-        segments = [...shown].map(c => new Set(DIGITS[+c]));
         for (const job of scene.jobs) {
           const man = evaluate(job, time);
           if (man) men.push({ man, job });
@@ -364,9 +316,9 @@
         }
       }
       ctx.fillStyle = now.getSeconds() % 2 ? 'rgba(246,241,225,.45)' : '#f6f1e1';
-      for (const y of [0.7, 1.54]) {
+      for (const y of COLON.y) {
         ctx.beginPath();
-        ctx.arc(left + 3.43 * L, top + y * L, t * 0.52, 0, Math.PI * 2);
+        ctx.arc(left + COLON.x * L, top + y * L, t * 0.52, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -381,18 +333,7 @@
       }
     }
 
-    function isPreviousMinute(str, now) {
-      return str === timeString(new Date(now.getTime() - 60000));
-    }
-
-    // Bemutató: az előző percről rendezi át a jelenlegire, így a végén pontos marad
-    function demo(now) {
-      if (scene) return;
-      setTime(timeString(new Date(now.getTime() - 60000)));
-      startScene(timeString(now), now.getTime());
-    }
-
-    return { resize, frame, demo, busy: () => scene !== null };
+    return { resize, frame, demo: keeper.demo, busy: keeper.busy };
   }
 
   AniClock.register({ id: 'ladder-crew', name: 'Létrás szerelők', create });

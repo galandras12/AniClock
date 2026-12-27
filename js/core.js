@@ -107,5 +107,5 @@
     requestAnimationFrame(loop);
   }
 
-  window.AniClock = { version: '1.0', register, start };
+  window.AniClock = { version: '2.0', register, start };
 })();
