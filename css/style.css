@@ -35,3 +35,14 @@ select:focus-visible, button:focus-visible { outline: 3px solid #ffd257; outline
   #menu { gap: .5em; }
   .picker span, .wide, .brand small { display: none; }
 }
+
+#settings {
+  position: fixed; z-index: 3; right: .6rem; top: calc(3.6rem + 1vw + env(safe-area-inset-top));
+  width: min(24em, calc(100vw - 1.2rem)); max-height: 75vh; overflow: auto;
+  display: grid; gap: .8em; padding: 1em;
+  font-size: clamp(14px, 0.55vw + 0.55vh + 4px, 28px);
+  background: rgba(4, 24, 52, .94); border: 1px solid #4f8fd6; border-radius: .6em;
+}
+#settings[hidden], #settings label[hidden] { display: none; }
+#settings label { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; gap: .6em; }
+#settings p { font-size: .82em; opacity: .8; min-height: 1.2em; }

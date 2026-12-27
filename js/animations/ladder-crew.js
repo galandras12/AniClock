@@ -79,7 +79,7 @@
     function plan(from, to) {
       const removes = [], adds = [];
       for (let i = 0; i < 4; i++) {
-        const a = DIGITS[+from[i]], b = DIGITS[+to[i]];
+        const a = DIGITS[from[i]], b = DIGITS[to[i]];
         for (const s of a) if (!b.includes(s)) removes.push({ digit: i, seg: s });
         for (const s of b) if (!a.includes(s)) adds.push({ digit: i, seg: s });
       }
@@ -300,7 +300,7 @@
       header(ctx, box, now, '#fff', 'rgba(255,255,255,.65)');
 
       // A látható darabokat a jelenet aktuális állása adja
-      segments = [...shown].map(c => new Set(DIGITS[+c]));
+      segments = [...shown].map(c => new Set(DIGITS[c]));
       const men = [];
       if (scene) {
         for (const job of scene.jobs) {

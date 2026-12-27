@@ -8,9 +8,12 @@
 
   const animations = new Map();
   const STORE = 'aniclock.animation';
+  const FACE = 'aniclock.face';
+  const read = key => { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } };
+  const write = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* privát mód */ } };
 
   /**
-   * Egy animáció: { id, name, create() } → a példány metódusai:
+   * Egy animáció: { id, name, faces?, create({ face }) } → a példány metódusai:
    *   resize(width, height, ctx)   képernyőméret-változás
    *   frame(ctx, now)              egy képkocka (now: Date)
    *   demo(now)                    bemutató indítása
@@ -25,6 +28,9 @@
     const demoBtn = document.getElementById('demo');
     const fsBtn = document.getElementById('fullscreen');
     const menu = document.getElementById('menu');
+    const $ = id => document.getElementById(id);
+    const panel = $('settings'), faceRow = $('faceRow'), faceSelect = $('face');
+    const time = AniClock.time;
     let current, width = 0, height = 0;
 
     for (const a of animations.values()) select.add(new Option(a.name, a.id));
@@ -35,7 +41,13 @@
     function load(id) {
       const def = animations.get(id) || animations.values().next().value;
       select.value = def.id;
-      current = def.create();
+      faceRow.hidden = !def.faces;
+      if (def.faces) {
+        faceSelect.length = 0;
+        for (const [value, label] of def.faces) faceSelect.add(new Option(label, value));
+        faceSelect.value = def.faces.some(f => f[0] === read(FACE)) ? read(FACE) : def.faces[0][0];
+      }
+      current = def.create({ face: def.faces ? faceSelect.value : 'digital' });
       current.resize(width, height, ctx);
     }
 
@@ -50,7 +62,7 @@
     }
 
     function loop() {
-      current.frame(ctx, new Date());
+      current.frame(ctx, time.now());
       demoBtn.disabled = current.busy();
       requestAnimationFrame(loop);
     }
@@ -61,6 +73,7 @@
       document.body.classList.remove('idle');
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
+        if (!panel.hidden) return wake();
         if (menu.contains(document.activeElement) && document.activeElement.matches(':focus-visible, select')) return wake();
         document.body.classList.add('idle');
       }, 5000);
@@ -84,28 +97,49 @@
     document.addEventListener('visibilitychange', keepAwake);
 
     select.addEventListener('change', () => {
-      try { localStorage.setItem(STORE, select.value); } catch (e) { /* privát mód */ }
+      write(STORE, select.value);
       load(select.value);
       select.blur();
     });
-    demoBtn.addEventListener('click', () => { current.demo(new Date()); demoBtn.blur(); });
+    demoBtn.addEventListener('click', () => { current.demo(time.now()); demoBtn.blur(); });
+
+    // Beállítások panel
+    const gear = $('gear'), source = $('source'), zone = $('zone'), format = $('format');
+    zone.add(new Option('Helyi idő (a készülék szerint)', ''));
+    for (const z of time.zones()) zone.add(new Option(z.replace(/_/g, ' '), z));
+    source.value = time.settings.source;
+    zone.value = time.settings.zone;
+    format.value = time.settings.h24 ? '24' : '12';
+    time.onStatus(() => { $('status').textContent = time.status(); });
+    const togglePanel = open => {
+      panel.hidden = !open;
+      gear.setAttribute('aria-expanded', open);
+      wake();
+    };
+    gear.addEventListener('click', () => togglePanel(panel.hidden));
+    $('stage').addEventListener('pointerdown', () => togglePanel(false));
+    const apply = changes => { time.set(changes); load(select.value); };
+    source.addEventListener('change', () => apply({ source: source.value }));
+    zone.addEventListener('change', () => apply({ zone: zone.value }));
+    format.addEventListener('change', () => apply({ h24: format.value === '24' }));
+    faceSelect.addEventListener('change', () => { write(FACE, faceSelect.value); load(select.value); });
+    time.sync();
     fsBtn.addEventListener('click', () => { toggleFullscreen(); fsBtn.blur(); });
     addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === 'f') toggleFullscreen();
-      if (k === 'b') current.demo(new Date());
+      if (k === 'b') current.demo(time.now());
+      if (k === 'escape') togglePanel(false);
     });
     addEventListener('resize', resize);
 
-    let saved = '';
-    try { saved = localStorage.getItem(STORE) || ''; } catch (e) { /* privát mód */ }
     resize();
-    load(saved);
+    load(read(STORE));
     wake();
     keepAwake();
     requestAnimationFrame(loop);
   }
 
-  window.AniClock = { version: '3.1', register, start };
+  window.AniClock = { version: '4.0', register, start };
 })();

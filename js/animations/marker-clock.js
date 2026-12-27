@@ -14,7 +14,6 @@
     let box, W = 0, H = 0, L = 1, left = 0, top = 0, floorY = 0, dpr = 1;
     let background = null;
     let U = 1;           // a kéz léptéke
-    let sprites = {};    // előre megrajzolt kezek árnyékkal
     let layer = null; // segédvászon a részben letörölt számjegyhez
     const keeper = minuteKeeper(createScene);
 
@@ -22,8 +21,9 @@
       box = layout(width, height);
       ({ W, H, L, left, top, floorY } = box);
       dpr = ctx.getTransform().a;
-      U = L * 0.82;
-      sprites = {};
+      U = Math.max(L * 0.85, H * 0.1);
+      // a kezeket előre kirendereljük, hogy percváltáskor ne akadjon
+      setTimeout(() => { AniClock.hand('rag', ''); AniClock.hand('marker', INK[0]); AniClock.hand('marker', INK[2]); }, 50);
       background = paintPaper();
       layer = document.createElement('canvas');
       layer.width = Math.max(1, Math.round(1.8 * L * dpr));
@@ -106,7 +106,7 @@
     }
 
     function inkDigit(g, digit, value, color) {
-      for (const s of DIGITS[+value]) inkSegment(g, digit, s, 1, color);
+      for (const s of DIGITS[value]) inkSegment(g, digit, s, 1, color);
     }
 
     // Halvány maszat: a letörölt filc nyoma
@@ -184,7 +184,7 @@
       add(0.6, () => Object.assign(outside(), { tool: 'none' }));
       // 3. visszajön és megrajzolja az új számjegyeket
       changed.forEach((d, n) => {
-        const strokes = [...DRAW_ORDER].filter(s => DIGITS[+to[d]].includes(s));
+        const strokes = [...DRAW_ORDER].filter(s => DIGITS[to[d]].includes(s));
         const end = (s, k) => () => {
           const [x1, y1, x2, y2] = segmentEnds(d, s);
           return { x: k ? x2 : x1, y: k ? y2 : y1 };
@@ -203,230 +203,13 @@
       return { steps, to, changed, duration: steps.reduce((sum, s) => sum + s.dur, 0) };
     }
 
-    /* ---------- a nagy kéz (egység: U, az eszköz pontja a (0,0)) ---------- */
-
-    const SKIN = '#e9b18b', SKIN_EDGE = '#a9664a';
-    // hol csatlakozik az alkar
-    const WRIST = { marker: [1.85, 0.8], rag: [1.15, 1.15] };
-
-    // Bőrárnyalat: a fény bal felülről jön
-    function skinShade(g) {
-      const light = g.createLinearGradient(-0.6, -1.1, 2.0, 1.5);
-      light.addColorStop(0, '#f6c8a6');
-      light.addColorStop(0.55, '#e3a57f');
-      light.addColorStop(1, '#c4835f');
-      return light;
-    }
-
-    function outline(g) {
-      g.fill();
-      g.strokeStyle = 'rgba(140,80,55,.6)';
-      g.lineWidth = 0.016;
-      g.stroke();
-    }
-
-    // Ívelt, elkeskenyedő, lekerekített alak (ujj, kar): kezdőpont, vezérlőpont, végpont
-    function tube(g, p0, c, p1, r0, r1, color, edge) {
-      const left = [], right = [];
-      let first, lastAngle;
-      for (let i = 0; i <= 18; i++) {
-        const t = i / 18, u = 1 - t;
-        const x = u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0];
-        const y = u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1];
-        const a = Math.atan2(u * (c[1] - p0[1]) + t * (p1[1] - c[1]), u * (c[0] - p0[0]) + t * (p1[0] - c[0]));
-        const r = lerp(r0, r1, t);
-        left.push([x - Math.sin(a) * r, y + Math.cos(a) * r]);
-        right.push([x + Math.sin(a) * r, y - Math.cos(a) * r]);
-        if (!i) first = a;
-        lastAngle = a;
-      }
-      g.beginPath();
-      left.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.arc(p1[0], p1[1], r1, lastAngle + Math.PI / 2, lastAngle - Math.PI / 2, true);
-      right.reverse().forEach(([x, y]) => g.lineTo(x, y));
-      g.arc(p0[0], p0[1], r0, first - Math.PI / 2, first + Math.PI / 2, true);
-      g.closePath();
-      g.fillStyle = color === SKIN ? skinShade(g) : color;
-      g.fill();
-      if (edge) {
-        g.strokeStyle = edge;
-        g.lineWidth = 0.016;
-        g.stroke();
-      }
-    }
-
-    // Ujj fénycsíkkal, ízületi ráncokkal és igény szerint körömmel
-    function finger(g, p0, c, p1, r0, r1, nail) {
-      tube(g, p0, c, p1, r0, r1, SKIN, SKIN_EDGE);
-      const at = t => [0, 1].map(k => (1 - t) * (1 - t) * p0[k] + 2 * (1 - t) * t * c[k] + t * t * p1[k]);
-      g.lineCap = 'round';
-      g.strokeStyle = 'rgba(255,226,206,.22)';
-      g.lineWidth = r1 * 0.75;
-      g.beginPath();
-      g.moveTo(...at(0.25));
-      g.quadraticCurveTo(...at(0.5), ...at(0.75));
-      g.stroke();
-      const [mx, my] = at(0.52), [nx, ny] = at(0.58);
-      const a = Math.atan2(ny - my, nx - mx) + Math.PI / 2;
-      g.strokeStyle = 'rgba(150,80,55,.22)';
-      g.lineWidth = 0.016;
-      for (const k of [-0.035, 0.035]) {
-        const ox = mx + Math.cos(a - Math.PI / 2) * k, oy = my + Math.sin(a - Math.PI / 2) * k;
-        g.beginPath();
-        g.moveTo(ox - Math.cos(a) * r0 * 0.45, oy - Math.sin(a) * r0 * 0.45);
-        g.lineTo(ox + Math.cos(a) * r0 * 0.45, oy + Math.sin(a) * r0 * 0.45);
-        g.stroke();
-      }
-      if (nail) {
-        const [bx, by] = at(0.88);
-        g.save();
-        g.translate(bx, by);
-        g.rotate(Math.atan2(p1[1] - c[1], p1[0] - c[0]));
-        g.fillStyle = '#f3c9b8';
-        g.beginPath();
-        g.ellipse(0.02, 0, r1 * 0.85, r1 * 0.58, 0, 0, Math.PI * 2);
-        outline(g);
-        g.restore();
-      }
-    }
-
-    function markerHand(g, color) {
-      g.fillStyle = skinShade(g);
-      g.beginPath(); // tenyér
-      g.moveTo(0.85, -0.72);
-      g.bezierCurveTo(1.35, -1.02, 1.9, -0.35, 2.22, 0.5);
-      g.lineTo(1.55, 1.16);
-      g.bezierCurveTo(1.15, 1.02, 0.8, 0.85, 0.72, 0.45);
-      g.closePath();
-      outline(g);
-      finger(g, [1.3, 0.72], [0.82, 1.02], [0.7, 0.62], 0.21, 0.14);
-      finger(g, [1.18, 0.42], [0.55, 0.68], [0.52, 0.28], 0.23, 0.15);
-      finger(g, [1.08, 0.08], [0.45, 0.3], [0.44, -0.1], 0.24, 0.16);
-      // filctoll: a hegye a (0,0)-ban, a vége jobbra fölfelé
-      g.save();
-      g.rotate(-0.9);
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.lineTo(0.24, -0.09);
-      g.lineTo(0.24, 0.09);
-      g.fill();
-      g.fillStyle = '#c9d1d8';
-      g.fillRect(0.22, -0.13, 0.17, 0.26);
-      const barrel = g.createLinearGradient(0, -0.21, 0, 0.21);
-      barrel.addColorStop(0, '#59626e');
-      barrel.addColorStop(0.35, '#2f3640');
-      barrel.addColorStop(1, '#171b21');
-      g.fillStyle = barrel;
-      g.beginPath();
-      g.roundRect(0.37, -0.21, 1.85, 0.42, 0.07);
-      g.fill();
-      g.fillStyle = color;
-      g.fillRect(1.15, -0.21, 0.55, 0.42);
-      g.fillRect(2.18, -0.18, 0.22, 0.36);
-      g.restore();
-      finger(g, [1.25, -0.6], [0.7, -1.1], [0.3, -0.58], 0.25, 0.15, true);
-      finger(g, [1.7, 0.45], [1.25, -0.05], [0.62, -0.4], 0.36, 0.17, true);
-    }
-
-    function ragHand(g) {
-      g.fillStyle = '#e7b552'; // törlőrongy
-      g.beginPath();
-      g.moveTo(-0.95, -0.35);
-      g.bezierCurveTo(-0.65, -1.15, 0.1, -0.8, 0.55, -0.95);
-      g.bezierCurveTo(1.25, -0.9, 1.0, -0.2, 1.3, 0.25);
-      g.bezierCurveTo(1.35, 0.95, 0.55, 0.8, 0.2, 1.1);
-      g.bezierCurveTo(-0.45, 1.25, -0.5, 0.65, -0.95, 0.5);
-      g.bezierCurveTo(-1.25, 0.2, -0.85, 0, -0.95, -0.35);
-      g.fill();
-      g.strokeStyle = '#b98226';
-      g.lineWidth = 0.035;
-      for (const [x, y, x2, y2] of [[-0.75, -0.3, -0.2, -0.55], [-0.7, 0.3, -0.3, 0.15], [0.55, -0.75, 0.95, -0.35], [0, 0.95, 0.55, 0.75]]) {
-        g.beginPath();
-        g.moveTo(x, y);
-        g.quadraticCurveTo((x + x2) / 2, y - 0.1, x2, y2);
-        g.stroke();
-      }
-      g.fillStyle = skinShade(g);
-      g.beginPath(); // tenyér
-      g.moveTo(0.05, 0.4);
-      g.bezierCurveTo(0.2, -0.1, 0.8, -0.15, 1.15, 0.3);
-      g.lineTo(1.55, 0.95);
-      g.lineTo(0.85, 1.5);
-      g.bezierCurveTo(0.45, 1.25, 0.05, 0.95, 0.05, 0.4);
-      outline(g);
-      finger(g, [0.35, 0.95], [-0.15, 1.0], [-0.55, 0.55], 0.27, 0.15, true);
-      finger(g, [0.35, 0.3], [-0.1, -0.2], [-0.62, -0.4], 0.23, 0.15);
-      finger(g, [0.6, 0.18], [0.3, -0.45], [-0.1, -0.78], 0.23, 0.15);
-      finger(g, [0.88, 0.25], [0.72, -0.35], [0.45, -0.72], 0.22, 0.14);
-      finger(g, [1.08, 0.48], [1.1, -0.02], [0.95, -0.4], 0.2, 0.13);
-    }
-
-    // Ingujj egyenes szegélyű mandzsettával
-    function sleeve(ctx, from, to) {
-      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      ctx.save();
-      ctx.translate(...from);
-      ctx.rotate(Math.atan2(to[1] - from[1], to[0] - from[0]));
-      const cloth = ctx.createLinearGradient(0, -0.7, 0, 0.7);
-      cloth.addColorStop(0, '#4c739b');
-      cloth.addColorStop(0.5, '#35587c');
-      cloth.addColorStop(1, '#213a55');
-      ctx.fillStyle = cloth;
-      ctx.beginPath();
-      ctx.moveTo(0, -0.6);
-      ctx.lineTo(length, -1);
-      ctx.lineTo(length, 1);
-      ctx.lineTo(0, 0.6);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.roundRect(-0.06, -0.65, 0.36, 1.3, 0.08);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(15,30,50,.45)';
-      ctx.lineWidth = 0.022;
-      ctx.stroke();
-      disc(ctx, 0.12, 0.42, 0.06, '#dfe6ee');
-      ctx.restore();
-    }
-
-    // A kéz egyszer megrajzolva, puha árnyékkal; utána csak mozgatni kell
-    function sprite(tool, color) {
-      const key = tool + color;
-      if (sprites[key]) return sprites[key];
-      const size = Math.ceil(4.6 * U * dpr);
-      const flat = document.createElement('canvas'), shaded = document.createElement('canvas');
-      flat.width = flat.height = shaded.width = shaded.height = size;
-      const f = flat.getContext('2d');
-      f.scale(U * dpr, U * dpr);
-      f.translate(1.5, 2.1);
-      if (tool === 'marker') markerHand(f, color); else ragHand(f);
-      const g = shaded.getContext('2d');
-      g.shadowColor = 'rgba(60,40,20,.3)';
-      g.shadowBlur = 0.16 * U * dpr;
-      g.shadowOffsetX = g.shadowOffsetY = 0.13 * U * dpr;
-      g.drawImage(flat, 0, 0);
-      return (sprites[key] = shaded);
-    }
+    /* ---------- a nagy kéz (a renderelés a js/hand.js-ben) ---------- */
 
     function hand(ctx, pose) {
-      const color = INK[pose.digit === undefined ? 0 : pose.digit];
-      const [wx, wy] = WRIST[pose.tool];
-      // az alkar mindig a kép aljából nyúlik be, a kéz mozgását követve
-      const reach = Math.max(3, (H - pose.y) / U + 2);
-      const elbowAt = [wx + reach * 0.55, wy + reach];
-      const mid = k => [lerp(wx, elbowAt[0], k), lerp(wy, elbowAt[1], k)];
-      ctx.save();
-      ctx.translate(pose.x, pose.y);
-      ctx.scale(U, U);
-      ctx.save();
-      ctx.translate(0.13, 0.13);
-      tube(ctx, [wx - 0.1, wy - 0.15], mid(0.5), elbowAt, 0.5, 0.95, 'rgba(60,40,20,.14)');
-      ctx.restore();
-      tube(ctx, [wx - 0.12, wy - 0.18], mid(0.25), mid(0.45), 0.46, 0.55, SKIN, SKIN_EDGE);
-      sleeve(ctx, mid(0.22), elbowAt);
-      ctx.restore();
-      const image = sprite(pose.tool, pose.tool === 'marker' ? color : '');
-      ctx.drawImage(image, pose.x - 1.5 * U, pose.y - 2.1 * U, image.width / dpr, image.height / dpr);
+      const image = AniClock.hand(pose.tool, pose.tool === 'marker' ? INK[pose.digit || 0] : '');
+      const scale = U / image.unit;
+      ctx.drawImage(image.canvas, pose.x - image.x * scale, pose.y - image.y * scale,
+        image.canvas.width * scale, image.canvas.height * scale);
     }
 
     function disc(ctx, x, y, r, color) {

@@ -39,6 +39,10 @@
         last = n;
       }
     }
+    return measure(points);
+  }
+
+  function measure(points) {
     const lengths = [0];
     for (let i = 1; i < points.length; i++) {
       lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
@@ -329,7 +333,9 @@
 
   /* ---------- az óra ---------- */
 
-  function create() {
+  function create({ face }) {
+    const analog = face === 'analog';
+    let R = 1, cx = 0, cy = 0; // analóg számlap sugara és közepe
     let W = 0, H = 0, U = 1, left = 0, top = 0, P = 1, feet = 0, dpr = 1, k = 1;
     let box, background, grain, wipeLayer;
     const buffers = [0, 1].map(() => document.createElement('canvas'));
@@ -347,16 +353,27 @@
     function resize(width, height, ctx) {
       W = width; H = height;
       dpr = ctx.getTransform().a;
-      U = Math.max(10, Math.min(W * 0.88 / TOTAL_W, H * 0.46 / 1.8));
-      left = (W - TOTAL_W * U) / 2;
-      top = H * 0.5 - 0.9 * U;
-      P = Math.min(H * 0.88, U * 6);      // az alak magassága
-      feet = H * 0.5 + 0.56 * P;
+      if (analog) {
+        R = Math.max(20, Math.min(W * 0.44, H * 0.36));
+        cx = W / 2;
+        cy = H * 0.57;
+        U = R * 0.36;                       // a „toll” léptéke
+        top = cy - R;
+        P = Math.min(H * 0.88, R * 2.5);    // az alak magassága
+        feet = cy + 0.56 * P;
+      } else {
+        U = Math.max(10, Math.min(W * 0.88 / TOTAL_W, H * 0.46 / 1.8));
+        left = (W - TOTAL_W * U) / 2;
+        top = H * 0.5 - 0.9 * U;
+        P = Math.min(H * 0.88, U * 6);
+        feet = H * 0.5 + 0.56 * P;
+      }
       k = 220 / P;                          // az elmosandó rétegek felbontása
-      box = { W, H, L: U, top };
+      box = { W, H, L: analog ? R * 0.45 : U, top };
       cache = painted = null;
       for (const c of buffers) { c.width = Math.ceil(P * 1.3 * k); c.height = Math.ceil(P * 1.25 * k); }
-      wipeLayer = canvas(1.8 * U * dpr, 2.6 * U * dpr);
+      const side = analog ? 2 * R + U : 0;
+      wipeLayer = canvas(Math.max(side, 2.4 * U) * dpr, Math.max(side, 3.2 * U) * dpr);
       paintGlass();
     }
 
@@ -396,56 +413,122 @@
       g.fillRect(0, 0, W, H);
     }
 
-    /* ---------- számjegyek ---------- */
+    /* ---------- a számlap vonalai (képernyő-koordinátákban) ---------- */
 
     const toScreen = (digit, [x, y]) => [left + (DIGIT_X[digit] + x) * U, top + y * U];
+    const onDigit = (digit, poly) => measure(poly.points.map(q => toScreen(digit, q)));
 
-    function stroke(g, digit, points) {
+    // Irány az óralapon: d a mutató mentén, n rá merőlegesen
+    const polar = (angle, r, side = 0) => [cx + Math.sin(angle) * r + Math.cos(angle) * side,
+      cy - Math.cos(angle) * r + Math.sin(angle) * side];
+
+    function handAngle(time, hand) {
+      const hours = Number(time.slice(0, 2)) % 12, minutes = Number(time.slice(2));
+      return (hand === 'hour' ? (hours + minutes / 60) / 12 : minutes / 60) * Math.PI * 2;
+    }
+
+    // Mutató nyílheggyel, egyetlen vonallal
+    function handPath(time, hand) {
+      const a = handAngle(time, hand), r = R * (hand === 'hour' ? 0.5 : 0.76), head = R * 0.11;
+      const tip = polar(a, r);
+      return measure([polar(a, R * 0.05), tip, polar(a, r - head, head * 0.6), tip, polar(a, r - head, -head * 0.6)]);
+    }
+
+    function handWipe(time, hand) {
+      const a = handAngle(time, hand), r = R * (hand === 'hour' ? 0.5 : 0.76);
+      const points = [];
+      for (let i = 0; i <= 8; i++) points.push(polar(a, r * 1.04 * i / 8, (i % 2 ? 1 : -1) * R * 0.09));
+      points.push(polar(a, r * 1.04));
+      return measure(points);
+    }
+
+    // Az adott időhöz tartozó törölhető elemek: számjegyek vagy mutatók
+    function items(time) {
+      if (analog) {
+        return ['hour', 'minute'].map(hand => ({
+          id: hand, key: handAngle(time, hand), width: hand === 'hour' ? 1.2 : 0.8,
+          path: () => handPath(time, hand), wipe: () => handWipe(time, hand)
+        }));
+      }
+      return [0, 1, 2, 3].map(i => ({
+        id: i, key: time[i], width: 1,
+        path: () => (time[i] === ' ' ? null : onDigit(i, GLYPHS[time[i]])), // 12 órás módban lehet üres
+        wipe: () => onDigit(i, WIPE)
+      }));
+    }
+
+    function trace(g, points) {
       g.lineCap = g.lineJoin = 'round';
       g.beginPath();
-      points.forEach((p, i) => {
-        const [x, y] = toScreen(digit, p);
-        if (i) g.lineTo(x, y); else g.moveTo(x, y);
-      });
+      points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    }
+
+    function stroke(g, points, scale = 1) {
+      trace(g, points);
       for (const [width, color] of [[0.36, 'rgba(235,248,255,.10)'], [0.28, 'rgba(235,248,255,.18)'], [0.21, '#f7fcff']]) {
-        g.lineWidth = width * U;
+        g.lineWidth = width * U * scale;
         g.strokeStyle = color;
         g.stroke();
       }
     }
 
-    function wipedDigit(ctx, digit, value, p) {
+    // A régi vonal, a kendő eddigi útja mentén kiradírozva
+    function wipedShape(ctx, item, p) {
+      const old = item.path();
+      if (!old) return;
+      const xs = old.points.map(q => q[0]), ys = old.points.map(q => q[1]), m = 0.4 * U;
+      const ox = Math.min(...xs) - m, oy = Math.min(...ys) - m;
+      const width = Math.max(...xs) + m - ox, height = Math.max(...ys) + m - oy;
       const g = wipeLayer.getContext('2d');
-      const ox = left + (DIGIT_X[digit] - 0.4) * U, oy = top - 0.4 * U;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, wipeLayer.width, wipeLayer.height);
       g.setTransform(dpr, 0, 0, dpr, -ox * dpr, -oy * dpr);
-      stroke(g, digit, GLYPHS[+value].points);
+      stroke(g, old.points, item.width);
       g.globalCompositeOperation = 'destination-out';
+      trace(g, along(item.wipe(), p).path);
       g.strokeStyle = '#000';
       g.lineWidth = 0.7 * U;
-      g.lineCap = g.lineJoin = 'round';
-      g.beginPath();
-      along(WIPE, p).path.forEach((q, i) => {
-        const [x, y] = toScreen(digit, q);
-        if (i) g.lineTo(x, y); else g.moveTo(x, y);
-      });
       g.stroke();
       g.globalCompositeOperation = 'source-over';
-      ctx.drawImage(wipeLayer, ox, oy, wipeLayer.width / dpr, wipeLayer.height / dpr);
+      ctx.drawImage(wipeLayer, 0, 0, width * dpr, height * dpr, ox, oy, width, height);
     }
 
     // A kendő nyoma: egy időre tisztább csík marad az üvegen
-    function smear(ctx, digit, p, alpha) {
+    function smear(ctx, item, p, alpha) {
+      trace(ctx, along(item.wipe(), p).path);
       ctx.strokeStyle = `rgba(215,232,238,${0.075 * alpha})`;
       ctx.lineWidth = 0.42 * U;
-      ctx.lineCap = ctx.lineJoin = 'round';
-      ctx.beginPath();
-      along(WIPE, p).path.forEach((q, i) => {
-        const [x, y] = toScreen(digit, q);
-        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      });
       ctx.stroke();
+    }
+
+    // Analóg számlap: perem, percjelek és a 12-3-6-9
+    function dial(ctx) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(247,252,255,.55)';
+      ctx.lineWidth = R * 0.014;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 60; i++) {
+        const a = i / 60 * Math.PI * 2, big = i % 5 === 0;
+        ctx.strokeStyle = big ? '#f7fcff' : 'rgba(247,252,255,.55)';
+        ctx.lineWidth = R * (big ? 0.022 : 0.008);
+        ctx.beginPath();
+        ctx.moveTo(...polar(a, R * (big ? 0.9 : 0.93)));
+        ctx.lineTo(...polar(a, R * 0.96));
+        ctx.stroke();
+      }
+      const size = R * 0.075;
+      for (const [text, hour] of [['12', 0], ['3', 3], ['6', 6], ['9', 9]]) {
+        const [x, y] = polar(hour / 12 * Math.PI * 2, R * 0.76);
+        const start = x - (text.length * 1.4 - 0.4) * size / 2;
+        [...text].forEach((c, i) => {
+          trace(ctx, GLYPHS[c].points.map(([gx, gy]) => [start + (i * 1.4 + gx) * size, y + (gy - 0.9) * size]));
+          ctx.strokeStyle = 'rgba(247,252,255,.75)';
+          ctx.lineWidth = size * 0.2;
+          ctx.stroke();
+        });
+      }
     }
 
     /* ---------- forgatókönyv ---------- */
@@ -455,9 +538,11 @@
     function createScene(from, to) {
       const steps = [];
       const add = (dur, run) => steps.push({ dur, run });
-      const changed = [0, 1, 2, 3].filter(i => from[i] !== to[i]);
+      const before = items(from), after = items(to);
+      const changed = before.map((old, i) => ({ old, neu: after[i] })).filter(c => c.old.key !== c.neu.key);
       const offset = () => 0.29 * P;
-      const at = (digit, point) => () => toScreen(digit, point);
+      const startOf = path => () => path().points[0];
+      const endOf = path => () => path().points[path().points.length - 1];
       const working = (tip, tool, extra) => Object.assign(
         { x: tip[0], y: tip[1], bx: tip[0] - offset(), reach: 1, turn: 0, depth: 0, walk: 0, tool }, extra);
       const move = (dur, a, b, tool) => add(dur, p => {
@@ -465,7 +550,7 @@
         return working([lerp(s[0], e[0], q), lerp(s[1], e[1], q)], tool);
       });
 
-      const first = at(changed[0], WIPE.points[0]);
+      const first = startOf(changed[0].old.wipe);
       const stand = () => first()[0] - offset();
       add(3.4, p => {
         const arrive = ease(clamp((p - 0.75) / 0.25));
@@ -477,18 +562,18 @@
       add(0.7, p => Object.assign(working(first(), 'cloth'), { reach: ease(p) }));
 
       let end = null;
-      changed.forEach((d, n) => {
-        const start = at(d, WIPE.points[0]);
-        if (n) move(0.9, end, start, 'cloth');
-        add(2.4, p => working(toScreen(d, along(WIPE, p).tip), 'cloth', { wiping: { digit: d, p } }));
-        const glyph = GLYPHS[+to[d]];
-        const wiped = at(d, WIPE.points[WIPE.points.length - 1]);
-        move(0.8, wiped, at(d, glyph.points[0]), 'finger');
-        add(0.5 + glyph.total * 0.34, p => {
+      changed.forEach(({ old, neu }, n) => {
+        if (n) move(0.9, end, startOf(old.wipe), 'cloth');
+        add(2.4, p => working(along(old.wipe(), p).tip, 'cloth', { wiping: { id: old.id, p } }));
+        end = endOf(old.wipe);
+        const path = neu.path();
+        if (!path) return;
+        move(0.8, end, startOf(neu.path), 'finger');
+        add(0.5 + path.total / U * 0.34, p => {
           const q = ease(p);
-          return working(toScreen(d, along(glyph, q).tip), 'finger', { drawing: { digit: d, p: q } });
+          return working(along(neu.path(), q).tip, 'finger', { drawing: { id: neu.id, p: q } });
         });
-        end = at(d, glyph.points[glyph.points.length - 1]);
+        end = endOf(neu.path);
       });
 
       add(0.7, p => Object.assign(working(end(), 'finger'), { reach: 1 - ease(p) }));
@@ -499,7 +584,7 @@
           turn: leave, depth: ease(p), walk: leave
         };
       });
-      return { steps, to, duration: steps.reduce((sum, s) => sum + s.dur, 0) };
+      return { steps, to, changed, duration: steps.reduce((sum, s) => sum + s.dur, 0) };
     }
 
     /* ---------- az alak az üveg mögött ---------- */
@@ -565,8 +650,8 @@
         let elapsed = 0;
         for (const step of scene.steps) {
           const state = step.run(clamp((time - elapsed) / step.dur));
-          if (state.wiping) wiped[state.wiping.digit] = { p: state.wiping.p, age: time - elapsed - step.dur };
-          if (state.drawing) drawn[state.drawing.digit] = state.drawing.p;
+          if (state.wiping) wiped[state.wiping.id] = { p: state.wiping.p, age: time - elapsed - step.dur };
+          if (state.drawing) drawn[state.drawing.id] = state.drawing.p;
           elapsed += step.dur;
           if (time < elapsed) { pose = state; break; }
         }
@@ -574,21 +659,26 @@
 
       if (pose) silhouette(ctx, pose, time);
       header(ctx, box, now, '#fff', 'rgba(255,255,255,.75)');
+      if (analog) dial(ctx);
 
-      for (let i = 0; i < 4; i++) {
-        if (!wiped[i]) {
-          stroke(ctx, i, GLYPHS[+shown[i]].points);
+      for (const item of items(shown)) {
+        const gone = wiped[item.id];
+        if (!gone) {
+          const path = item.path();
+          if (path) stroke(ctx, path.points, item.width);
           continue;
         }
-        smear(ctx, i, wiped[i].p, clamp(1 - wiped[i].age / 5));
-        if (wiped[i].p < 1) wipedDigit(ctx, i, shown[i], wiped[i].p);
-        if (drawn[i] > 0) stroke(ctx, i, along(GLYPHS[+scene.to[i]], drawn[i]).path);
+        smear(ctx, item, gone.p, clamp(1 - gone.age / 5));
+        if (gone.p < 1) wipedShape(ctx, item, gone.p);
+        const change = scene.changed.find(c => c.neu.id === item.id);
+        if (drawn[item.id] > 0) stroke(ctx, along(change.neu.path(), drawn[item.id]).path, change.neu.width);
       }
 
-      ctx.fillStyle = now.getSeconds() % 2 ? 'rgba(247,252,255,.4)' : '#f7fcff';
-      for (const y of COLON.y) {
+      ctx.fillStyle = analog || !(now.getSeconds() % 2) ? '#f7fcff' : 'rgba(247,252,255,.4)';
+      for (const [x, y, r] of analog ? [[cx, cy, R * 0.05]]
+        : COLON.y.map(y => [left + 2.975 * U, top + (y - 0.22) * U, 0.13 * U])) {
         ctx.beginPath();
-        ctx.arc(left + 2.975 * U, top + (y - 0.22) * U, 0.13 * U, 0, Math.PI * 2);
+        ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -598,5 +688,5 @@
     return { resize, frame, demo: keeper.demo, busy: keeper.busy };
   }
 
-  AniClock.register({ id: 'glass-clock', name: 'Üvegóra', create });
+  AniClock.register({ id: 'glass-clock', name: 'Üvegóra', faces: [['digital', 'Digitális'], ['analog', 'Analóg']], create });
 })();

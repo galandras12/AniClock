@@ -8,6 +8,7 @@
     a: [0.62, 0.12, 0], b: [1.12, 0.62, 1], c: [1.12, 1.62, 1], d: [0.62, 2.12, 0],
     e: [0.12, 1.62, 1], f: [0.12, 0.62, 1], g: [0.62, 1.12, 0]
   };
+  DIGITS[' '] = ''; // 12 órás módban az üres vezető hely
   const DIGIT_X = [0, 1.54, 4.08, 5.62];
   const TOTAL_W = 6.86;
   const COLON = { x: 3.43, y: [0.7, 1.54] };
@@ -16,7 +17,8 @@
   const clamp = p => Math.max(0, Math.min(1, p));
   const ease = p => p * p * (3 - 2 * p);
   const pad = n => String(n).padStart(2, '0');
-  const timeString = d => pad(d.getHours()) + pad(d.getMinutes());
+  const hourText = d => AniClock.time.settings.h24 ? pad(d.getHours()) : String(d.getHours() % 12 || 12).padStart(2, ' ');
+  const timeString = d => hourText(d) + pad(d.getMinutes());
 
   // A számlap mérete és helye az adott képernyőn
   function layout(W, H) {
@@ -37,10 +39,13 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
     ctx.font = `700 ${size}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
-    ctx.fillText(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`, W / 2, y);
+    const half = AniClock.time.settings.h24 ? '' : now.getHours() < 12 ? 'de. ' : 'du. ';
+    ctx.fillText(`${half}${hourText(now).trim()}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`, W / 2, y);
     ctx.fillStyle = dim;
     ctx.font = `${size * 0.55}px system-ui, sans-serif`;
-    ctx.fillText(now.toLocaleDateString('hu-HU', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }), W / 2, y + size * 0.9);
+    const zone = AniClock.time.settings.zone;
+    const date = now.toLocaleDateString('hu-HU', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+    ctx.fillText(zone ? `${date} · ${zone.replace(/_/g, ' ')}` : date, W / 2, y + size * 0.9);
   }
 
   /**
@@ -61,7 +66,7 @@
     return {
       // A pillanatnyi állás: { shown, scene, time }
       tick(now) {
-        const ms = now.getTime();
+        const ms = performance.now(); // az animáció ideje független az óraátállítástól
         const actual = timeString(now);
         if (shown === null) shown = actual;
         if (scene && (ms - scene.start) / 1000 >= scene.duration) {
@@ -77,7 +82,7 @@
       },
       // Bemutató: az előző percről rendezi át a jelenlegire, így a végén pontos marad
       demo(now) {
-        if (!scene) start(previous(now), timeString(now), now.getTime());
+        if (!scene) start(previous(now), timeString(now), performance.now());
       },
       busy: () => scene !== null
     };
