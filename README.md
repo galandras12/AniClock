@@ -1,6 +1,6 @@
 # AniClock – Animation Clocks
 
-Animációs digitális órák a böngészőben. **Verzió: 3.0**
+Animációs digitális órák a böngészőben. **Verzió: 3.1**
 
 Élő oldal (a GitHub Pages bekapcsolása után): https://galandras12.github.io/AniClock/
 
@@ -8,8 +8,8 @@ Animációs digitális órák a böngészőben. **Verzió: 3.0**
 
 - **Létrás szerelők** – percváltáskor kis emberek sétálnak be balról létrával, leszedik a fölösleges
   számjegydarabokat, átrakják vagy behozzák a hiányzókat, a maradékot pedig jobbra kiviszik.
-- **Filcóra** (2.0) – fehértáblás számlap: percváltáskor valaki besétál, ronggyal letörli a változó
-  számjegyeket, majd nagy filctollal újrarajzolja őket.
+- **Filcóra** (2.0) – rajzlapos számlap: percváltáskor egy nagy kéz ronggyal letörli a változó
+  számjegyeket, kimegy a képből, majd filctollal visszatérve újrarajzolja őket.
 - **Üvegóra** (3.0) – matt üveg mögött egy öltönyös, kalapos férfi elmosódott alakja sétál be, letörli a
   változó számot, és egyetlen vonallal rajzolja fel a következőt.
 

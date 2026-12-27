@@ -58,8 +58,8 @@
     return { tip, path: points.slice(0, i).concat([tip]) };
   }
 
-  const DIGIT_X = [0, 1.4, 3.4, 4.8];
-  const TOTAL_W = 5.8;
+  const DIGIT_X = [0, 1.45, 3.5, 4.95];
+  const TOTAL_W = 5.95;
   // A törlés útja egy számjegy fölött
   const WIPE = sample('M-.1 .1L1.1 .2L-.1 .5L1.1 .72L-.1 1L1.1 1.22L-.1 1.5L1.1 1.7L0 1.85');
 
@@ -105,7 +105,7 @@
 
   /* ---------- az alak (1000 egység magas, a talpa a (0,0) pontban) ---------- */
 
-  const SUIT = '#151a22', SUIT_LIGHT = '#252d39', HAT = '#0e1116', SKIN = '#4a3a38', SHIRT = '#aab6c2';
+  const SUIT = '#151a22', SUIT_LIGHT = '#252d39', RIM = '#46576a', HAT = '#0e1116', SKIN = '#4a3a38', SHIRT = '#aab6c2';
 
   function shape(g, color, d) {
     g.fillStyle = color;
@@ -134,18 +134,50 @@
     g.fill();
   }
 
+  // Sima, ízületnél sem törő végtag: egyetlen ív a három ponton át, fokozatosan vékonyodva
+  function limb(g, a, joint, b, r0, r1, r2, color) {
+    const c = [2 * joint[0] - (a[0] + b[0]) / 2, 2 * joint[1] - (a[1] + b[1]) / 2];
+    // a vezérlőpontot kissé visszahúzzuk, hogy a térd és a könyök lágyan hajoljon
+    c[0] = lerp(c[0], joint[0], 0.3);
+    c[1] = lerp(c[1], joint[1], 0.3);
+    // először a szélesebb, világosabb perem (ellenfény), rá a sötét ruha
+    for (const [grow, fill] of [[5, RIM], [0, color]]) {
+      g.fillStyle = fill;
+      g.beginPath();
+      for (let i = 0; i <= 28; i++) {
+        const t = i / 28, u = 1 - t;
+        const r = grow + (t < 0.5 ? lerp(r0, r1, t * 2) : lerp(r1, r2, t * 2 - 1));
+        const x = u * u * a[0] + 2 * u * t * c[0] + t * t * b[0];
+        const y = u * u * a[1] + 2 * u * t * c[1] + t * t * b[1];
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, Math.PI * 2);
+      }
+      g.fill();
+    }
+  }
+
+  // nadrágél
+  function crease(g, points) {
+    g.strokeStyle = SUIT_LIGHT;
+    g.lineWidth = 7;
+    g.beginPath();
+    points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  }
+
   function legs(g, man) {
     for (const s of [-1, 1]) {
       const stride = Math.sin(man.phase) * s * man.turn * man.walk;
-      const hipX = s * lerp(38, 8, man.turn), hipY = -475 + man.crouch * 0.75;
-      const footX = s * lerp(52, 6, man.turn) + stride * 130;
-      const lift = Math.max(0, s * Math.cos(man.phase)) * 34 * man.walk;
-      const kneeX = (hipX + footX) / 2 + man.turn * 14 + s * man.crouch * 0.18 + Math.max(0, stride) * 18;
-      const kneeY = -250 + man.crouch * 0.3 - lift * 0.6;
-      taper(g, hipX, hipY, 48, kneeX, kneeY, 33, SUIT);
-      taper(g, kneeX, kneeY, 33, footX, -38 - lift, 24, SUIT);
-      const toe = lerp(s * 30, 52, man.turn);
-      taper(g, footX - toe * 0.2, -20 - lift, 19, footX + toe, -13 - lift, 12, HAT);
+      const hipX = s * lerp(40, 8, man.turn), hipY = -478 + man.crouch * 0.75;
+      const footX = s * lerp(58, 6, man.turn) + stride * 120;
+      const lift = Math.max(0, s * Math.cos(man.phase)) * 30 * man.walk;
+      const kneeX = (hipX + footX) / 2 + man.turn * 12 + s * man.crouch * 0.14 + Math.max(0, stride) * 16;
+      const kneeY = -255 + man.crouch * 0.3 - lift * 0.6;
+      limb(g, [hipX, hipY], [kneeX, kneeY], [footX, -40 - lift], 47, 31, 24, SUIT);
+      crease(g, [[hipX, hipY + 60], [kneeX, kneeY], [footX, -55 - lift]]);
+      const toe = lerp(s * 34, 54, man.turn);
+      shape(g, HAT, `M${footX - 24} ${-42 - lift}C${footX - 30} ${-4 - lift} ${footX - 14} ${-2 - lift} ${footX} ${-4 - lift}` +
+        `L${footX + toe} ${-4 - lift}C${footX + toe + s * 8} ${-28 - lift} ${footX + 22} ${-36 - lift} ${footX + 22} ${-46 - lift}Z`);
     }
   }
 
@@ -153,7 +185,13 @@
     const w = lerp(1, 0.62, man.turn);
     g.save();
     g.scale(w, 1);
-    shape(g, SUIT, 'M-34 -822C-60 -808 -112 -800 -134 -772C-152 -748 -138 -690 -112 -640' +
+    const cloth = g.createLinearGradient(-140, 0, 140, 0);
+    cloth.addColorStop(0, RIM);
+    cloth.addColorStop(0.16, SUIT);
+    cloth.addColorStop(0.55, '#1b212b');
+    cloth.addColorStop(0.86, SUIT);
+    cloth.addColorStop(1, RIM);
+    shape(g, cloth, 'M-34 -822C-60 -808 -112 -800 -134 -772C-152 -748 -138 -690 -112 -640' +
       'C-96 -600 -86 -570 -90 -535C-94 -500 -108 -465 -112 -420Q-60 -400 0 -418Q60 -400 112 -420' +
       'C108 -465 94 -500 90 -535C86 -570 96 -600 112 -640C138 -690 152 -748 134 -772C112 -800 60 -808 34 -822Z');
     g.restore();
@@ -166,6 +204,13 @@
       shape(g, SUIT_LIGHT, 'M34 -822L72 -752L50 -742L62 -722L2 -628L6 -660Z');
       g.fillStyle = SHIRT;
       g.fillRect(52, -700, 36, 9); // díszzsebkendő
+      shape(g, '#090b0f', 'M-4 -628L4 -628L22 -416L-22 -416Z'); // a zakó nyílása
+      g.fillStyle = '#56616f';
+      for (const y of [-605, -560]) {
+        g.beginPath();
+        g.arc(-12, y, 8, 0, Math.PI * 2);
+        g.fill();
+      }
       g.globalAlpha = 1;
     }
   }
@@ -220,54 +265,65 @@
     g.restore();
   }
 
-  // Könyök két karszakaszhoz; a könyök lefelé hajlik, túl messzi célnál a kar kicsit nyúlik
+  // Könyök: mindig lefelé és kifelé hajlik, és folytonosan mozog (nem billen át egyik oldalról a másikra)
   function elbow(sx, sy, wx, wy) {
-    const arm = 178, dx = wx - sx, dy = wy - sy, d = Math.hypot(dx, dy) || 1;
+    const arm = 185, dx = wx - sx, dy = wy - sy, d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d, uy = dy / d;
+    const dot = 0.35 * ux + 0.94 * uy;
     const bend = Math.sqrt(Math.max(0, arm * arm - d * d / 4));
-    const side = dx >= 0 ? 1 : -1;
-    return [sx + dx / 2 - side * dy / d * bend, sy + dy / 2 + side * dx / d * bend];
+    return [sx + dx / 2 + (0.35 - dot * ux) * bend, sy + dy / 2 + (0.94 - dot * uy) * bend];
   }
 
-  // Az üvegtől távolabbi rész (body) és az üveghez közeli alkar (near) külön rétegre kerül
+  function arm(g, shoulder, joint, wrist) {
+    limb(g, shoulder, joint, wrist, 43, 29, 20, SUIT);
+  }
+
+  // Az egész alak a body rétegre kerül; az üveghez érő kéz még egyszer, élesebben a near rétegre
   function figure(body, near, man) {
-    const bob = -Math.abs(Math.sin(man.phase)) * 14 * man.walk;
+    const bob = -Math.abs(Math.sin(man.phase)) * 12 * man.walk;
+    const drop = man.crouch + bob;
     legs(body, man);
     body.save();
-    body.translate(0, man.crouch + bob);
+    body.translate(0, drop);
+    // a felsőtest kissé a rajzoló kéz felé dől
+    const lean = man.reach * clamp((man.tipX - 120) / 500 + 0.04) * 0.14;
+    const hip = [0, -478];
+    body.translate(...hip);
+    body.rotate(lean);
+    body.translate(-hip[0], -hip[1]);
+    // a célpont a megdöntött testhez képest
+    const local = (x, y) => {
+      const c = Math.cos(-lean), s = Math.sin(-lean), dx = x - hip[0], dy = y - drop - hip[1];
+      return [hip[0] + dx * c - dy * s, hip[1] + dx * s + dy * c];
+    };
     // szabad kar
     const w = lerp(1, 0.25, man.turn);
     const swing = Math.sin(man.phase) * man.walk * man.turn;
-    const ex = -150 * w - swing * 50, ey = -610;
-    const hx = -152 * w - swing * 120, hy = -455;
-    if (man.turn > 0.5) { // oldalnézetben a törzs mögött van
-      taper(body, -20, -770, 40, ex, ey, 29, SUIT);
-      taper(body, ex, ey, 29, hx, hy, 19, SUIT);
-      hand(body, hx, hy, hx + 4, hy + 60, 'hang');
-    }
+    const free = () => {
+      const wrist = [-160 * w - swing * 115, -452];
+      arm(body, [-108 * w, -756], [-158 * w - swing * 45, -606], wrist);
+      hand(body, wrist[0], wrist[1], wrist[0] + 3, wrist[1] + 60, 'hang');
+    };
+    if (man.turn > 0.5) free(); // oldalnézetben a törzs mögött van
     torso(body, man);
     head(body, man);
-    if (man.turn <= 0.5) {
-      taper(body, -116 * w, -764, 38, ex, ey, 29, SUIT);
-      taper(body, ex, ey, 29, hx, hy, 19, SUIT);
-      hand(body, hx, hy, hx + 4, hy + 60, 'hang');
-    }
+    if (man.turn <= 0.5) free();
     // dolgozó kar: lógó helyzet és az eszköz között a „reach” vált
-    const sx = lerp(116, 14, man.turn), sy = -764;
-    const restX = lerp(152, 10, man.turn) + swing * 120;
-    const wx = lerp(restX, man.tipX - 34, man.reach);
-    const wy = lerp(-455, man.tipY - man.crouch - bob + 66, man.reach);
-    const tx = lerp(restX - 4, man.tipX, man.reach);
-    const ty = lerp(-395, man.tipY - man.crouch - bob, man.reach);
-    const [jx, jy] = elbow(sx, sy, wx, wy);
-    const layer = man.reach > 0.3 ? near : body;
-    taper(body, sx, sy, 40, jx, jy, 30, SUIT);
-    if (layer === near) {
-      near.save();
-      near.translate(0, man.crouch + bob);
+    const shoulder = [lerp(108, 14, man.turn), -756];
+    const rest = [lerp(160, 10, man.turn) + swing * 115, -452];
+    const goal = local(man.tipX - 38, man.tipY + 62), tip = local(man.tipX, man.tipY);
+    const wrist = [lerp(rest[0], goal[0], man.reach), lerp(rest[1], goal[1], man.reach)];
+    const point = [lerp(rest[0] + 3, tip[0], man.reach), lerp(rest[1] + 60, tip[1], man.reach)];
+    const hung = [lerp(160, 10, man.turn) + swing * 45, -606];
+    const bent = elbow(shoulder[0], shoulder[1], wrist[0], wrist[1]);
+    const joint = [lerp(hung[0], bent[0], man.reach), lerp(hung[1], bent[1], man.reach)];
+    const mode = man.reach > 0.5 ? man.tool : 'hang';
+    arm(body, shoulder, joint, wrist);
+    hand(body, wrist[0], wrist[1], point[0], point[1], mode);
+    if (man.reach > 0.6) {
+      near.setTransform(body.getTransform());
+      hand(near, wrist[0], wrist[1], point[0], point[1], mode);
     }
-    taper(layer, jx, jy, 30, wx, wy, 19, SUIT);
-    hand(layer, wx, wy, tx, ty, man.reach > 0.5 ? man.tool : 'hang');
-    if (layer === near) near.restore();
     body.restore();
   }
 
@@ -294,7 +350,7 @@
       U = Math.max(10, Math.min(W * 0.88 / TOTAL_W, H * 0.46 / 1.8));
       left = (W - TOTAL_W * U) / 2;
       top = H * 0.5 - 0.9 * U;
-      P = Math.min(H * 0.88, U * 4.6);      // az alak magassága
+      P = Math.min(H * 0.88, U * 6);      // az alak magassága
       feet = H * 0.5 + 0.56 * P;
       k = 220 / P;                          // az elmosandó rétegek felbontása
       box = { W, H, L: U, top };
@@ -351,7 +407,7 @@
         const [x, y] = toScreen(digit, p);
         if (i) g.lineTo(x, y); else g.moveTo(x, y);
       });
-      for (const [width, color] of [[0.24, 'rgba(235,248,255,.10)'], [0.16, 'rgba(235,248,255,.18)'], [0.095, '#f7fcff']]) {
+      for (const [width, color] of [[0.36, 'rgba(235,248,255,.10)'], [0.28, 'rgba(235,248,255,.18)'], [0.21, '#f7fcff']]) {
         g.lineWidth = width * U;
         g.strokeStyle = color;
         g.stroke();
@@ -367,7 +423,7 @@
       stroke(g, digit, GLYPHS[+value].points);
       g.globalCompositeOperation = 'destination-out';
       g.strokeStyle = '#000';
-      g.lineWidth = 0.56 * U;
+      g.lineWidth = 0.7 * U;
       g.lineCap = g.lineJoin = 'round';
       g.beginPath();
       along(WIPE, p).path.forEach((q, i) => {
@@ -400,7 +456,7 @@
       const steps = [];
       const add = (dur, run) => steps.push({ dur, run });
       const changed = [0, 1, 2, 3].filter(i => from[i] !== to[i]);
-      const offset = () => 0.19 * P;
+      const offset = () => 0.29 * P;
       const at = (digit, point) => () => toScreen(digit, point);
       const working = (tip, tool, extra) => Object.assign(
         { x: tip[0], y: tip[1], bx: tip[0] - offset(), reach: 1, turn: 0, depth: 0, walk: 0, tool }, extra);
@@ -469,7 +525,7 @@
       });
       const tipY = (pose.y - feet) / unit;
       // lejjebb rajzoláskor behajlítja a térdét
-      const crouch = Math.max(0, Math.min(230, (tipY + 650) * 0.65)) * pose.reach;
+      const crouch = Math.max(0, Math.min(270, (tipY + 700) * 0.7)) * pose.reach;
       figure(body, near, {
         tipX: (pose.x - pose.bx) / unit, tipY, crouch, reach: pose.reach, turn: pose.turn,
         walk: pose.walk, phase: time * 6.2, tool: pose.tool
@@ -484,7 +540,7 @@
 
     // Ahol az ujj vagy a kendő az üveghez ér, ott élesebb, sötét folt látszik
     function contact(ctx, pose) {
-      const r = (pose.tool === 'cloth' ? 0.2 : 0.075) * U;
+      const r = (pose.tool === 'cloth' ? 0.24 : 0.13) * U;
       const spot = ctx.createRadialGradient(pose.x, pose.y, 0, pose.x, pose.y, r);
       spot.addColorStop(0, 'rgba(25,30,38,.6)');
       spot.addColorStop(1, 'rgba(25,30,38,0)');
@@ -532,7 +588,7 @@
       ctx.fillStyle = now.getSeconds() % 2 ? 'rgba(247,252,255,.4)' : '#f7fcff';
       for (const y of COLON.y) {
         ctx.beginPath();
-        ctx.arc(left + 2.9 * U, top + (y - 0.22) * U, 0.075 * U, 0, Math.PI * 2);
+        ctx.arc(left + 2.975 * U, top + (y - 0.22) * U, 0.13 * U, 0, Math.PI * 2);
         ctx.fill();
       }
 
