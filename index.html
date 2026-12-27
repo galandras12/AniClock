@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b4a8f">
+  <meta name="description" content="AniClock – Animation Clocks: animációs digitális órák">
+  <title>AniClock 1.0 – Animation Clocks</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a8f'/%3E%3Ctext x='16' y='22' font-size='15' text-anchor='middle' font-family='monospace' font-weight='bold' fill='%23ffd257'%3E12%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="menu">
+    <span class="brand">AniClock <small>v1.0</small></span>
+    <label class="picker">
+      <span>Animáció</span>
+      <select id="animation"></select>
+    </label>
+    <button id="demo" type="button" title="Az animáció kipróbálása (B)">▶ Bemutató</button>
+    <button id="fullscreen" type="button" title="Teljes képernyő (F)">⛶<span class="wide"> Teljes képernyő</span></button>
+  </header>
+  <canvas id="stage" role="img" aria-label="Animációs digitális óra"></canvas>
+
+  <script src="js/core.js"></script>
+  <!-- Új animáció: egy új fájl a js/animations/ mappába, és ide egy <script> sor -->
+  <script src="js/animations/ladder-crew.js"></script>
+  <script>AniClock.start();</script>
+</body>
+</html>
