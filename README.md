@@ -14,6 +14,16 @@ Animációs digitális órák a böngészőben. **Verzió: 4.0**
   változó számot, és egyetlen vonallal rajzolja fel a következőt. **Analóg** számlappal (⚙ → Számlap) a
   mutatókat törli le és rajzolja újra.
 
+- **Időjárás óra** (4.0) – egy régies, négyzetes faablakon (zsalugáterekkel) kinézve az aktuális időjárás látszik (ég, nap/hold,
+  felhők, eső, hó, köd, zivatar, szél). A vastag fapárkányba forgólapos kijelző van beépítve: felül a
+  dátum, alul az idő másodpercekkel, balra a hőmérséklet, jobbra az időjárás rajzolt ikonja (álló kijelzőn a
+  hőmérséklet és az ikon az idő alatt). A **▶ Bemutató** végiglépteti az időjárástípusokat.
+
+  Első használatkor a böngésző helyhozzáférést kér (csak `https` oldalon működik); ha nem adod meg, a ⚙ panelen
+  beírható a város. A koordinátákat két tizedesre (kb. 1 km) kerekítve küldi el: az időjárást az
+  [Open-Meteo](https://open-meteo.com/) adja (nem kereskedelmi használatra ingyenes, CC BY 4.0), a helynevet a
+  [BigDataCloud](https://www.bigdatacloud.com/).
+
 ## Beállítások (⚙)
 
 | Beállítás | Lehetőségek |

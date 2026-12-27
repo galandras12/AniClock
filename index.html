@@ -35,6 +35,11 @@
       </select>
     </label>
     <label id="faceRow" hidden><span>Számlap</span><select id="face"></select></label>
+    <div id="placeRows" hidden>
+      <form id="cityForm"><label><span>Város</span><input id="city" type="search" placeholder="pl. Szeged" autocomplete="off"></label><button type="submit">Keresés</button></form>
+      <button id="locate" type="button">📍 Saját pozíció használata</button>
+      <p id="weatherStatus" role="status"></p>
+    </div>
     <p id="status" role="status"></p>
   </section>
   <canvas id="stage" role="img" aria-label="Animációs digitális óra"></canvas>
@@ -43,10 +48,13 @@
   <script src="js/time.js"></script>
   <script src="js/digits.js"></script>
   <script src="js/hand.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/flipclock.js"></script>
   <!-- Új animáció: egy új fájl a js/animations/ mappába, és ide egy <script> sor -->
   <script src="js/animations/ladder-crew.js"></script>
   <script src="js/animations/marker-clock.js"></script>
   <script src="js/animations/glass-clock.js"></script>
+  <script src="js/animations/weather-clock.js"></script>
   <script>AniClock.start();</script>
 </body>
 </html>

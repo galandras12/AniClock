@@ -42,6 +42,7 @@
       const def = animations.get(id) || animations.values().next().value;
       select.value = def.id;
       faceRow.hidden = !def.faces;
+      $('placeRows').hidden = !def.location;
       if (def.faces) {
         faceSelect.length = 0;
         for (const [value, label] of def.faces) faceSelect.add(new Option(label, value));
@@ -124,9 +125,16 @@
     format.addEventListener('change', () => apply({ h24: format.value === '24' }));
     faceSelect.addEventListener('change', () => { write(FACE, faceSelect.value); load(select.value); });
     time.sync();
+
+    // Hely az időjárás órához
+    const weather = AniClock.weather, city = $('city');
+    weather.onStatus(() => { $('weatherStatus').textContent = weather.status(); });
+    $('cityForm').addEventListener('submit', e => { e.preventDefault(); weather.search(city.value); city.blur(); });
+    $('locate').addEventListener('click', () => weather.locate());
     fsBtn.addEventListener('click', () => { toggleFullscreen(); fsBtn.blur(); });
     addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== 'Escape' && e.target.closest && e.target.closest('input, select')) return; // gépelés közben nincs gyorsbillentyű
       const k = e.key.toLowerCase();
       if (k === 'f') toggleFullscreen();
       if (k === 'b') current.demo(time.now());

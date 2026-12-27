@@ -46,3 +46,8 @@ select:focus-visible, button:focus-visible { outline: 3px solid #ffd257; outline
 #settings[hidden], #settings label[hidden] { display: none; }
 #settings label { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; gap: .6em; }
 #settings p { font-size: .82em; opacity: .8; min-height: 1.2em; }
+
+#placeRows[hidden] { display: none; }
+#placeRows, #cityForm { display: grid; gap: .6em; }
+#cityForm { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+input { font: inherit; min-width: 0; width: 100%; color: #fff; background: #0a2f5c; border: 1px solid #4f8fd6; border-radius: .45em; padding: .3em .6em; }
