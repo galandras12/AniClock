@@ -38,6 +38,8 @@
     soon.disabled = true;
     select.add(soon);
 
+    let maxDpr = Infinity;
+
     function load(id) {
       const def = animations.get(id) || animations.values().next().value;
       select.value = def.id;
@@ -49,11 +51,12 @@
         faceSelect.value = def.faces.some(f => f[0] === read(FACE)) ? read(FACE) : def.faces[0][0];
       }
       current = def.create({ face: def.faces ? faceSelect.value : 'digital' });
-      current.resize(width, height, ctx);
+      maxDpr = def.maxDpr || Infinity; // nagy felületű animáció kérhet kisebb felbontást
+      resize();
     }
 
     function resize() {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       width = canvas.clientWidth;
       height = canvas.clientHeight;
       canvas.width = Math.round(width * dpr);
@@ -149,5 +152,5 @@
     requestAnimationFrame(loop);
   }
 
-  window.AniClock = { version: '4.0', register, start };
+  window.AniClock = { version: '5.0', register, start };
 })();

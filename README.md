@@ -1,6 +1,6 @@
 # AniClock – Animation Clocks
 
-Animációs digitális órák a böngészőben. **Verzió: 4.0**
+Animációs digitális órák a böngészőben. **Verzió: 5.0**
 
 Élő oldal (a GitHub Pages bekapcsolása után): https://galandras12.github.io/AniClock/
 
@@ -23,6 +23,10 @@ Animációs digitális órák a böngészőben. **Verzió: 4.0**
   beírható a város. A koordinátákat két tizedesre (kb. 1 km) kerekítve küldi el: az időjárást az
   [Open-Meteo](https://open-meteo.com/) adja (nem kereskedelmi használatra ingyenes, CC BY 4.0), a helynevet a
   [BigDataCloud](https://www.bigdatacloud.com/).
+
+- **Mezőgazdasági óra** (5.0) – felülnézet: fent a szélben ringó gabonamező az órát, lent a szántóföld a
+  percet mutatja. Órafordulókor egy véletlen színű kombájn vonul végig a táblán, percváltáskor traktor húz
+  ekét a szántáson; mögöttük az új szám marad.
 
 ## Beállítások (⚙)
 

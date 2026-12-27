@@ -88,5 +88,5 @@
     };
   }
 
-  AniClock.digits = { DIGITS, SEG, DIGIT_X, TOTAL_W, COLON, lerp, clamp, ease, pad, layout, header, minuteKeeper };
+  AniClock.digits = { DIGITS, SEG, DIGIT_X, TOTAL_W, COLON, lerp, clamp, ease, pad, hourText, layout, header, minuteKeeper };
 })();
