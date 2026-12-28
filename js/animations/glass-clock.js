@@ -290,7 +290,7 @@
     body.save();
     body.translate(0, drop);
     // a felsőtest kissé a rajzoló kéz felé dől
-    const lean = man.reach * clamp((man.tipX - 120) / 500 + 0.04) * 0.14;
+    const lean = man.reach * clamp((man.tipX - 120) / 500 + 0.04) * 0.09;
     const hip = [0, -478];
     body.translate(...hip);
     body.rotate(lean);
@@ -540,47 +540,68 @@
       const add = (dur, run) => steps.push({ dur, run });
       const before = items(from), after = items(to);
       const changed = before.map((old, i) => ({ old, neu: after[i] })).filter(c => c.old.key !== c.neu.key);
-      const offset = () => 0.29 * P;
+      // Egy elem törlése és megrajzolása közben a férfi egy helyben áll, csak a karja mozog.
+      // Az állás: testközép (bx) és térdhajlítás, a törlés és az új vonal együttes kiterjedéséből.
+      const stanceOf = ({ old, neu }) => () => {
+        const path = neu.path(), points = old.wipe().points.concat(path ? path.points : []);
+        const xs = points.map(q => q[0]), ys = points.map(q => q[1]);
+        const midX = (Math.min(...xs) + Math.max(...xs)) / 2, midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+        return { bx: midX - 0.29 * P, crouch: Math.max(0, Math.min(270, (midY - feet) / (P / 1000) + 688)) };
+      };
       const startOf = path => () => path().points[0];
       const endOf = path => () => path().points[path().points.length - 1];
-      const working = (tip, tool, extra) => Object.assign(
-        { x: tip[0], y: tip[1], bx: tip[0] - offset(), reach: 1, turn: 0, depth: 0, walk: 0, tool }, extra);
-      const move = (dur, a, b, tool) => add(dur, p => {
+      const working = (tip, tool, stance, extra) => Object.assign(
+        { x: tip[0], y: tip[1], bx: stance.bx, crouch: stance.crouch, reach: 1, turn: 0, depth: 0, walk: 0, tool }, extra);
+      // a kéz átvitele ugyanabból az állásból
+      const move = (dur, a, b, tool, stance) => add(dur, p => {
         const q = ease(p), s = a(), e = b();
-        return working([lerp(s[0], e[0], q), lerp(s[1], e[1], q)], tool);
+        return working([lerp(s[0], e[0], q), lerp(s[1], e[1], q)], tool, stance());
       });
+      // arrébb lép a következő elemhez: a lába lép, nem csúszik
+      const step = (a, b, tool, fromStance, toStance) => {
+        const distance = Math.abs(toStance().bx - fromStance().bx);
+        const walking = distance > 0.04 * P;
+        add(walking ? 0.9 + distance / P * 2 : 0.9, p => {
+          const q = ease(p), s = a(), e = b(), m = fromStance(), n = toStance();
+          const gait = walking ? Math.sin(Math.PI * p) : 0;
+          return working([lerp(s[0], e[0], q), lerp(s[1], e[1], q)], tool,
+            { bx: lerp(m.bx, n.bx, q), crouch: lerp(m.crouch, n.crouch, q) }, { walk: gait, turn: 0.3 * gait });
+        });
+      };
 
+      const stances = changed.map(stanceOf);
       const first = startOf(changed[0].old.wipe);
-      const stand = () => first()[0] - offset();
       add(3.4, p => {
         const arrive = ease(clamp((p - 0.75) / 0.25));
         return {
-          x: first()[0], y: first()[1], bx: lerp(-0.45 * P, stand(), p), reach: 0, tool: 'cloth',
-          turn: 1 - arrive, depth: 1 - ease(p), walk: 1 - arrive
+          x: first()[0], y: first()[1], bx: lerp(-0.45 * P, stances[0]().bx, p), crouch: stances[0]().crouch,
+          reach: 0, tool: 'cloth', turn: 1 - arrive, depth: 1 - ease(p), walk: 1 - arrive
         };
       });
-      add(0.7, p => Object.assign(working(first(), 'cloth'), { reach: ease(p) }));
+      add(0.7, p => Object.assign(working(first(), 'cloth', stances[0]()), { reach: ease(p) }));
 
       let end = null;
       changed.forEach(({ old, neu }, n) => {
-        if (n) move(0.9, end, startOf(old.wipe), 'cloth');
-        add(2.4, p => working(along(old.wipe(), p).tip, 'cloth', { wiping: { id: old.id, p } }));
+        const stance = stances[n];
+        if (n) step(end, startOf(old.wipe), 'cloth', stances[n - 1], stance);
+        add(2.4, p => working(along(old.wipe(), p).tip, 'cloth', stance(), { wiping: { id: old.id, p } }));
         end = endOf(old.wipe);
         const path = neu.path();
         if (!path) return;
-        move(0.8, end, startOf(neu.path), 'finger');
+        move(0.8, end, startOf(neu.path), 'finger', stance);
         add(0.5 + path.total / U * 0.34, p => {
           const q = ease(p);
-          return working(along(neu.path(), q).tip, 'finger', { drawing: { id: neu.id, p: q } });
+          return working(along(neu.path(), q).tip, 'finger', stance(), { drawing: { id: neu.id, p: q } });
         });
         end = endOf(neu.path);
       });
 
-      add(0.7, p => Object.assign(working(end(), 'finger'), { reach: 1 - ease(p) }));
+      const last = stances[stances.length - 1];
+      add(0.7, p => Object.assign(working(end(), 'finger', last()), { reach: 1 - ease(p) }));
       add(3.6, p => {
         const leave = ease(clamp(p / 0.25));
         return {
-          x: end()[0], y: end()[1], bx: lerp(end()[0] - offset(), W + 0.45 * P, p), reach: 0, tool: 'finger',
+          x: end()[0], y: end()[1], bx: lerp(last().bx, W + 0.45 * P, p), crouch: last().crouch, reach: 0, tool: 'finger',
           turn: leave, depth: ease(p), walk: leave
         };
       });
@@ -609,8 +630,8 @@
         return g;
       });
       const tipY = (pose.y - feet) / unit;
-      // lejjebb rajzoláskor behajlítja a térdét
-      const crouch = Math.max(0, Math.min(270, (tipY + 700) * 0.7)) * pose.reach;
+      // a térdhajlítás az állás része: nem követi képkockánként a kezet
+      const crouch = pose.crouch * pose.reach;
       figure(body, near, {
         tipX: (pose.x - pose.bx) / unit, tipY, crouch, reach: pose.reach, turn: pose.turn,
         walk: pose.walk, phase: time * 6.2, tool: pose.tool

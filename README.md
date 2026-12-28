@@ -27,6 +27,7 @@ Animációs digitális órák a böngészőben. **Verzió: 5.0**
 - **Mezőgazdasági óra** (5.0) – felülnézet: fent a szélben ringó gabonamező az órát, lent a szántóföld a
   percet mutatja. A tábla learatott, elborult szalma; csak a számokat kiadó gabona áll. Órafordulókor egy véletlen színű kombájn vonul végig a táblán, percváltáskor traktor húz
   ekét a szántáson; mögöttük az új szám marad.
+  A két mező közti földúton időnként, véletlenszerű irányból szénabálás traktor vagy terepjáró halad át.
 
 ## Beállítások (⚙)
 

@@ -174,6 +174,7 @@
     let road = 0, fieldH = 0, dh = 100, unit = 55; // útszélesség, mezőmagasság, számjegymagasság
     let tex = null, soil = null, soilDeep = null, straw = null;
     let body = null, rigs = null;      // a gépek előre megrajzolt teste
+    let traffic = null, nextTraffic = performance.now() + 5000; // a földúton áthaladó jármű
     let shown = null;                 // { hour, minute }
     const passes = { hour: null, minute: null };
     const fields = { hour: new Map(), minute: new Map() };
@@ -184,7 +185,7 @@
       W = width; H = height;
       scale = ctx.getTransform().a;
       still = false;
-      road = Math.max(22, H * 0.055);
+      road = Math.max(30, H * 0.085);
       fieldH = Math.ceil((H - road) / 2);
       dh = Math.max(40, Math.min(fieldH * 0.76, W * 0.88 / 1.52));
       unit = dh / 1.8;
@@ -667,7 +668,114 @@
       }
     }
 
-    function dirtRoad(ctx, now) {
+    /* ---------- forgalom a földúton ---------- */
+
+    const CARS = ['#c0392b', '#2457a6', '#3d6b35', '#d9d4c7', '#5a5f66', '#c8891a'];
+
+    function sendTraffic(ms) {
+      const truck = Math.random() < 0.5;
+      traffic = {
+        truck, dir: Math.random() < 0.5 ? 1 : -1, start: ms, duration: truck ? 11000 : 6500,
+        color: truck ? ['#2f7d32', '#1f5fae', '#b8331f'][Math.floor(Math.random() * 3)] : CARS[Math.floor(Math.random() * CARS.length)]
+      };
+    }
+
+    function shade(g, x, y, w, h) { rect(g, x + h * 0.12, y + h * 0.14, w, h, h * 0.2, 'rgba(30,18,5,.4)'); }
+
+    // Traktor szénabálákkal megrakott pótkocsival; v: a jármű szélessége, orra az x = 0 pontban
+    function hauler(g, v, color, roll) {
+      shade(g, -v * 4.3, -v * 0.42, v * 2.5, v * 0.84);
+      for (const x of [-v * 3.65, -v * 3.15]) {
+        for (const side of [-1, 1]) wheel(g, x, side * v * 0.4, v * 0.46, v * 0.2, roll);
+      }
+      pipe(g, -v * 1.85, 0, -v * 1.35, 0, v * 0.08, '#2b2d31');
+      panel(g, -v * 4.3, -v * 0.4, v * 2.5, v * 0.8, v * 0.04, '#7a5a34');
+      for (let i = 0; i < 4; i++) { // bálák két sorban
+        for (let j = 0; j < 2; j++) {
+          const bx = -v * 4.24 + i * v * 0.6, by = -v * 0.36 + j * v * 0.37;
+          panel(g, bx, by, v * 0.56, v * 0.35, v * 0.07, '#d8b45a');
+          for (let k = 1; k < 8; k++) {
+            const y = by + v * 0.35 * k / 8;
+            line(g, bx + v * 0.05, y, bx + v * 0.51, y + (rand(i * 9 + j + k) - 0.5) * v * 0.04, v * 0.008, '#f3dc94');
+          }
+        }
+      }
+      for (const x of [-v * 3.95, -v * 2.75, -v * 2.15]) line(g, x, -v * 0.41, x, v * 0.41, v * 0.035, '#2b2d31'); // hevederek
+      shade(g, -v * 1.45, -v * 0.34, v * 1.45, v * 0.68);
+      for (const side of [-1, 1]) {
+        wheel(g, -v * 0.98, side * v * 0.39, v * 0.72, v * 0.24, roll);
+        wheel(g, -v * 0.2, side * v * 0.31, v * 0.4, v * 0.16, roll);
+      }
+      panel(g, -v * 1.35, -v * 0.24, v * 0.8, v * 0.48, v * 0.08, '#3a3d43');
+      panel(g, -v * 0.72, -v * 0.21, v * 0.72, v * 0.42, v * 0.14, color);
+      grille(g, -v * 0.5, -v * 0.14, v * 0.26, v * 0.08, 6);
+      grille(g, -v * 0.5, v * 0.06, v * 0.26, v * 0.08, 6);
+      for (const side of [-1, 1]) panel(g, -v * 1.28, side * v * 0.27 - v * 0.08, v * 0.55, v * 0.16, v * 0.07, color);
+      panel(g, -v * 1.22, -v * 0.27, v * 0.54, v * 0.54, v * 0.1, '#1f3447');
+      panel(g, -v * 1.18, -v * 0.23, v * 0.42, v * 0.46, v * 0.1, '#eceae2');
+      blob(g, -v * 0.66, -v * 0.17, v * 0.06, v * 0.06, 0, '#1b1c1f');
+      beacon(g, -v * 0.96, 0, v * 0.05, roll / 40);
+    }
+
+    // Terepjáró tetőcsomagtartóval és pótkerékkel
+    function offroader(g, v, color, roll) {
+      shade(g, -v * 1.95, -v * 0.42, v * 1.95, v * 0.84);
+      for (const side of [-1, 1]) {
+        wheel(g, -v * 0.38, side * v * 0.39, v * 0.46, v * 0.2, roll);
+        wheel(g, -v * 1.52, side * v * 0.39, v * 0.46, v * 0.2, roll);
+      }
+      panel(g, -v * 1.92, -v * 0.38, v * 1.86, v * 0.76, v * 0.14, color);
+      for (const x of [-v * 0.38, -v * 1.52]) { // sárvédőívek
+        for (const side of [-1, 1]) rect(g, x - v * 0.27, side * v * 0.37 - v * 0.05, v * 0.54, v * 0.1, v * 0.05, '#222428');
+      }
+      panel(g, -v * 0.62, -v * 0.3, v * 0.5, v * 0.6, v * 0.1, color); // motorháztető
+      g.fillStyle = '#7fa9c4'; // szélvédő
+      g.beginPath();
+      g.moveTo(-v * 0.66, -v * 0.32);
+      g.lineTo(-v * 0.56, -v * 0.26);
+      g.lineTo(-v * 0.56, v * 0.26);
+      g.lineTo(-v * 0.66, v * 0.32);
+      g.fill();
+      panel(g, -v * 1.62, -v * 0.32, v * 0.98, v * 0.64, v * 0.08, color); // tető
+      for (const side of [-1, 1]) line(g, -v * 1.55, side * v * 0.24, -v * 0.78, side * v * 0.24, v * 0.035, '#2b2d31');
+      for (let i = 0; i < 4; i++) line(g, -v * (1.46 - i * 0.2), -v * 0.24, -v * (1.46 - i * 0.2), v * 0.24, v * 0.028, '#2b2d31');
+      panel(g, -v * 1.38, -v * 0.17, v * 0.4, v * 0.34, v * 0.05, '#8a6a3c'); // poggyász
+      panel(g, -v * 2.05, -v * 0.19, v * 0.15, v * 0.38, v * 0.07, '#1b1c1f'); // pótkerék
+      for (const side of [-1, 1]) {
+        panel(g, -v * 0.11, side * v * 0.25 - v * 0.07, v * 0.08, v * 0.14, v * 0.03, '#fff3b0');
+        rect(g, -v * 1.93, side * v * 0.3 - v * 0.05, v * 0.05, v * 0.1, v * 0.02, '#e0302a');
+        panel(g, -v * 0.68, side * v * 0.44 - v * 0.04, v * 0.1, v * 0.08, v * 0.03, '#222428'); // tükör
+      }
+    }
+
+    function drawTraffic(g, ms) {
+      if (!traffic) {
+        if (ms < nextTraffic) return;
+        sendTraffic(ms);
+      }
+      const v = road * 0.88, length = v * (traffic.truck ? 4.4 : 2.1);
+      const p = (ms - traffic.start) / traffic.duration;
+      if (p >= 1) {
+        traffic = null;
+        nextTraffic = ms + 15000 + Math.random() * 30000;
+        return;
+      }
+      const travelled = p * (W + length); // az orr által megtett út
+      const nose = traffic.dir > 0 ? travelled : W - travelled;
+      const cy = fieldH + (H - 2 * fieldH) / 2;
+      g.save();
+      g.translate(nose, cy);
+      g.scale(traffic.dir, 1);
+      (traffic.truck ? hauler : offroader)(g, v, traffic.color, travelled);
+      g.restore();
+      if (Math.random() < 0.7) { // porfelhő a jármű mögött
+        const before = parts.length;
+        emit(nose - traffic.dir * length, cy, v * 0.5, '#d3bb90', v * 0.09);
+        if (parts.length > before) parts[before].vx *= traffic.dir;
+      }
+    }
+
+    function dirtRoad(ctx, now, ms) {
       const y = fieldH, h = H - 2 * fieldH;
       ctx.fillStyle = '#b39366';
       ctx.fillRect(0, y - 1, W, h + 2);
@@ -684,7 +792,8 @@
           blob(ctx, x, edge + (rand(i + 3) - 0.5) * 4, 3 + rand(i + 8) * 3, 2 + rand(i + 5) * 2, 0, i % 3 ? '#5f7d2c' : '#7a9a38');
         }
       }
-      const size = Math.max(11, Math.min(h * 0.55, W * 0.038));
+      drawTraffic(ctx, ms); // a dátum mögött halad el
+      const size = Math.max(11, Math.min(h * 0.38, W * 0.038));
       const half = AniClock.time.settings.h24 ? '' : now.getHours() < 12 ? 'de. ' : 'du. ';
       const date = now.toLocaleDateString('hu-HU', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
       ctx.font = `700 ${size}px system-ui, sans-serif`;
@@ -752,11 +861,11 @@
         ctx.clip();
         ctx.drawImage(field('minute', minutes.to), 0, top, W, fieldH);
         ctx.restore();
-      } else if (!still || parts.length) {
+      } else if (!still || parts.length || traffic) {
         ctx.drawImage(field('minute', shown.minute), 0, top, W, fieldH);
-        still = !parts.length;
+        still = !parts.length && !traffic;
       }
-      dirtRoad(ctx, now);
+      dirtRoad(ctx, now, ms);
 
       if (passes.hour) {
         const x = passes.hour.x, cy = fieldH / 2, t = (ms - passes.hour.start) / 1000;
@@ -779,6 +888,7 @@
       resize, frame,
       demo(now) {
         if (passes.hour || passes.minute) return;
+        if (!traffic) nextTraffic = 0; // a bemutatóban az úton is elhalad valami
         const ms = performance.now(), before = new Date(now.getTime() - 3660000);
         start('hour', hourText(before), hourText(now), ms);
         start('minute', pad(before.getMinutes()), pad(now.getMinutes()), ms);
