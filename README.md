@@ -30,8 +30,8 @@ Animációs digitális órák a böngészőben. **Verzió: 6.0**
   A két mező közti földúton időnként, véletlenszerű irányból szénabálás traktor vagy terepjáró halad át.
 
 - **Mentős óra** (6.0) – falusi út fotója, az úton vastag, térhatású számok. Percváltáskor kéken villogó
-  mentőautó száguld át véletlenszerű irányban, a számok megpördülnek, majd megállás után csak a
-  megváltozottak váltanak át. A képek az `assets/` mappában vannak.
+  mentőautó száguld át véletlenszerű irányban, a számok megpördülnek, és a megváltozottak már az új
+  értékkel jönnek ki a forgásból. A képek az `assets/` mappában vannak.
 
 ## Beállítások (⚙)
 

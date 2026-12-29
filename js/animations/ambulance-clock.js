@@ -1,5 +1,5 @@
 /* „Mentős óra”: az úton álló vastag számok; percváltáskor kéken villogó mentőautó száguld el,
- * a számok megpördülnek, majd megálláskor a megváltozott számok átváltanak. */
+ * a számok megpördülnek, és a megváltozottak már az új értékkel állnak meg. */
 (function () {
   'use strict';
 
@@ -7,8 +7,8 @@
 
   const PASS = 2.6;   // ennyi idő alatt ér át a mentő a képen (s)
   const SPIN = 2.8;   // egy szám pörgése (s)
-  const FLIP = 0.7;   // átváltás a pörgés után (s)
   const TURNS = 4;    // fordulatok száma
+  const SWAP = Math.PI * 4.5; // itt cserélődik a szám: gyors pörgés közben, éppen élével áll
   const DIGIT_X = [0, 1.45, 3.5, 4.95]; // a számjegyek bal széle egységben
   const ROAD_DIGITS = 0.778, ROAD_WHEELS = 0.852; // magasság a háttérfotón (0–1)
 
@@ -50,7 +50,7 @@
     const repaint = () => { painted = null; backdrop = null; vans = {}; };
     const village = load('assets/falu.jpg', repaint);
     const ambulance = { 1: load('assets/mento-jobbra.webp', repaint), [-1]: load('assets/mento-balra.webp', repaint) };
-    const keeper = minuteKeeper((from, to) => ({ from, dir: Math.random() < 0.5 ? 1 : -1, duration: PASS + SPIN + FLIP + 0.2 }));
+    const keeper = minuteKeeper((from, to) => ({ from, dir: Math.random() < 0.5 ? 1 : -1, duration: PASS + SPIN + 0.2 }));
 
     function resize(width, height, ctx) {
       W = width; H = height;
@@ -120,8 +120,8 @@
 
     const centre = i => W / 2 + (DIGIT_X[i] + 0.5 - 5.95 / 2) * unit;
 
-    // angle: függőleges tengely körüli pörgés; squash: átváltáskor az összecsukódás mértéke
-    function digit(ctx, char, x, angle, squash) {
+    // angle: függőleges tengely körüli pörgés
+    function digit(ctx, char, x, angle) {
       if (char === ' ') return;
       const cos = Math.cos(angle), turn = Math.sin(angle);
       const w = BOX.w * unit, h = BOX.h * unit, foot = baseline - 0.2 * unit; // a vonal alja a talpvonalon
@@ -131,27 +131,27 @@
       ctx.beginPath();
       ctx.ellipse(x + unit * 0.18, baseline + unit * 0.02, unit * (0.2 + 0.55 * Math.abs(cos)), unit * 0.13, 0, 0, Math.PI * 2);
       ctx.fill();
-      if (!turn && cos === 1 && squash === 1) { // álló szám: egyszer rajzoljuk meg
+      if (!turn && cos === 1) { // álló szám: egyszer rajzoljuk meg
         const key = char + 'r';
         const bw = (BOX.w + 0.4) * unit, bh = BOX.h * unit;
         if (!sprites[key]) {
           const [c, g] = layer(bw, bh);
-          extrude(g, char, w / 2, (0.9 + BOX.pad) * unit, 1, 0, 1, 12);
+          extrude(g, char, w / 2, (0.9 + BOX.pad) * unit, 1, 0, 12);
           sprites[key] = c;
         }
         ctx.drawImage(sprites[key], x - w / 2, middle - (0.9 + BOX.pad) * unit, bw, bh);
         return;
       }
-      extrude(ctx, char, x, middle, cos, turn, squash, 6);
+      extrude(ctx, char, x, middle, cos, turn, 6);
     }
 
-    function extrude(ctx, char, x, middle, cos, turn, squash, layers) {
+    function extrude(ctx, char, x, middle, cos, turn, layers) {
       const w = BOX.w * unit, h = BOX.h * unit;
       for (let k = layers; k >= 0; k--) {
         const depth = k / layers;
         ctx.save();
         ctx.translate(x + depth * unit * (0.3 * turn + 0.11 * cos), middle - depth * unit * 0.09);
-        ctx.scale(Math.abs(cos) < 0.15 ? (cos < 0 ? -0.15 : 0.15) : cos, squash); // élével fordulva se essen szét csíkokra
+        ctx.scale(Math.abs(cos) < 0.15 ? (cos < 0 ? -0.15 : 0.15) : cos, 1); // élével fordulva se essen szét csíkokra
         ctx.drawImage(sprite(char, k > 0), -w / 2, -(0.9 + BOX.pad) * unit, w, h);
         ctx.restore();
       }
@@ -306,21 +306,16 @@
       }
       header(ctx, now);
 
-      // mikor áll meg az utolsó szám
-      const reach = x => (scene.dir > 0 ? x : W - x) / (W + amb.w * 1.1) * PASS;
-      const settled = scene ? Math.max(...[0, 1, 2, 3].map(i => reach(centre(i)))) + SPIN : 0;
+      const reach = x => (scene.dir > 0 ? x : W - x) / (W + amb.w * 1.1) * PASS; // mikor ér oda a mentő
       for (let i = 0; i < 4; i++) {
-        let char = shown[i], angle = 0, squash = 1;
+        let char = shown[i], angle = 0;
         if (scene) {
           const p = clamp((time - reach(centre(i))) / SPIN);
-          angle = scene.dir * TURNS * Math.PI * 2 * (1 - Math.pow(1 - p, 3));
-          const q = clamp((time - settled) / FLIP);
-          if (char !== scene.to[i] && q > 0) {
-            if (q >= 0.5) char = scene.to[i];
-            squash = Math.max(0.03, Math.abs(Math.cos(q * Math.PI)));
-          }
+          const turned = TURNS * Math.PI * 2 * (1 - Math.pow(1 - p, 3));
+          if (turned >= SWAP) char = scene.to[i]; // pörgés közben cserélődik, már az új számmal áll meg
+          angle = scene.dir * turned;
         }
-        digit(ctx, char, centre(i), angle, squash);
+        digit(ctx, char, centre(i), angle);
       }
       colon(ctx, !(now.getSeconds() % 2));
       if (scene) drive(ctx, time, scene.dir, dt);
