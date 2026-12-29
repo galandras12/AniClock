@@ -1,6 +1,6 @@
 # AniClock – Animation Clocks
 
-Animációs digitális órák a böngészőben. **Verzió: 6.0**
+Animációs digitális órák a böngészőben. **Verzió: 6.1**
 
 Élő oldal (a GitHub Pages bekapcsolása után): https://galandras12.github.io/AniClock/
 
