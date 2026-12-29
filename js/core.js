@@ -31,7 +31,7 @@
     const $ = id => document.getElementById(id);
     const panel = $('settings'), faceRow = $('faceRow'), faceSelect = $('face');
     const time = AniClock.time;
-    let current, width = 0, height = 0;
+    let current, active, width = 0, height = 0;
 
     for (const a of animations.values()) select.add(new Option(a.name, a.id));
     const soon = new Option('További animációk hamarosan…', '');
@@ -50,6 +50,8 @@
         for (const [value, label] of def.faces) faceSelect.add(new Option(label, value));
         faceSelect.value = def.faces.some(f => f[0] === read(FACE)) ? read(FACE) : def.faces[0][0];
       }
+      if (current && current.destroy) current.destroy();
+      active = def;
       current = def.create({ face: def.faces ? faceSelect.value : 'digital' });
       maxDpr = def.maxDpr || Infinity; // nagy felületű animáció kérhet kisebb felbontást
       resize();
@@ -73,7 +75,9 @@
 
     // A menü tétlenség után elrejtőzik, bármilyen bevitelre visszajön.
     let idleTimer;
-    function wake() {
+    function wake(e) {
+      // „csendes” animációnál a menü csak a felső szélhez érve jön elő, különben zavarná a keresést
+      if (active && active.quiet && e && /^pointer/.test(e.type) && e.clientY > 90) return;
       document.body.classList.remove('idle');
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
@@ -152,5 +156,5 @@
     requestAnimationFrame(loop);
   }
 
-  window.AniClock = { version: '6.1', register, start };
+  window.AniClock = { version: '7.0', register, start };
 })();

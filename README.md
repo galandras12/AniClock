@@ -1,6 +1,6 @@
 # AniClock – Animation Clocks
 
-Animációs digitális órák a böngészőben. **Verzió: 6.1**
+Animációs digitális órák a böngészőben. **Verzió: 7.0**
 
 Élő oldal (a GitHub Pages bekapcsolása után): https://galandras12.github.io/AniClock/
 
@@ -32,6 +32,10 @@ Animációs digitális órák a böngészőben. **Verzió: 6.1**
 - **Mentős óra** (6.0) – falusi út fotója, az úton vastag, térhatású számok. Percváltáskor kéken villogó
   mentőautó száguld át véletlenszerű irányban, a számok megpördülnek, és a megváltozottak már az új
   értékkel jönnek ki a forgásból. A képek az `assets/` mappában vannak.
+
+- **Rendőr óra** (7.0) – nyomozós játék: koromfekete képernyőn fekete számok, amelyek csak ott sejlenek
+  fel halvány szürke fényben, ahol az egér jár, vagy ahol megérintik (több ujjal is). A menü itt csak a
+  képernyő felső szélénél jön elő; a **▶ Bemutató** egy magától pásztázó zseblámpa.
 
 ## Beállítások (⚙)
 

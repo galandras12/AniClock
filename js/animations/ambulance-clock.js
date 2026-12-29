@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { clamp, pad, hourText, minuteKeeper } = AniClock.digits;
+  const { STROKES, clamp, pad, hourText, minuteKeeper } = AniClock.digits;
 
   const PASS = 2.6;   // ennyi idő alatt ér át a mentő a képen (s)
   const SPIN = 2.8;   // egy szám pörgése (s)
@@ -23,19 +23,6 @@
   }
   const ready = image => image.complete && image.naturalWidth > 0;
 
-  // Vastag számjegyek 1 × 1,8-as rácson
-  const PATHS = {
-    0: 'M0.5 0C1.15 0 1.15 1.8 0.5 1.8C-0.15 1.8 -0.15 0 0.5 0Z',
-    1: 'M0.14 0.38L0.64 0L0.64 1.8',
-    2: 'M0.06 0.45C0.06 -0.15 0.96 -0.15 0.96 0.46C0.96 0.85 0.5 1.15 0.04 1.8L1 1.8',
-    3: 'M0.07 0.22C0.35 -0.15 0.95 -0.02 0.93 0.45C0.93 0.75 0.7 0.87 0.36 0.87C0.75 0.87 1 1.02 1 1.32C1 1.85 0.3 1.98 0.03 1.58',
-    4: 'M0.76 1.8L0.76 0L0 1.24L1.04 1.24',
-    5: 'M0.9 0L0.16 0L0.09 0.83C0.4 0.58 1 0.68 1 1.24C1 1.86 0.32 1.96 0.04 1.6',
-    6: 'M0.83 0.02C0.3 0.3 0.03 0.8 0.03 1.25C0.03 1.98 0.97 1.98 0.97 1.28C0.97 0.66 0.2 0.65 0.05 1.1',
-    7: 'M0.02 0L1 0L0.36 1.8',
-    8: 'M0.5 0.86C-0.07 0.86 -0.05 0 0.5 0C1.05 0 1.07 0.86 0.5 0.86C-0.14 0.86 -0.14 1.8 0.5 1.8C1.14 1.8 1.14 0.86 0.5 0.86Z',
-    9: 'M0.95 0.7C0.8 1.15 0.03 1.14 0.03 0.52C0.03 -0.18 0.97 -0.18 0.97 0.55C0.97 1 0.7 1.5 0.17 1.78'
-  };
   const BOX = { w: 1.5, h: 2.3, pad: 0.25 }; // egy számjegy képe egységben
 
   function create() {
@@ -92,7 +79,7 @@
       const g = c.getContext('2d');
       g.scale(unit * dpr, unit * dpr);
       g.translate((BOX.w - 1) / 2, BOX.pad);
-      const path = new Path2D(PATHS[char]);
+      const path = new Path2D(STROKES[char]);
       g.lineCap = g.lineJoin = 'round';
       if (side) {
         g.strokeStyle = '#5b1414';
